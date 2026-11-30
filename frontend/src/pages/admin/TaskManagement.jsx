@@ -12,7 +12,8 @@ import {
     Filter,
     GraduationCap,
     Briefcase,
-    LayoutGrid
+    LayoutGrid,
+    Trash2
 } from 'lucide-react';
 import api from '../../config/api';
 import toast from 'react-hot-toast';
@@ -58,6 +59,7 @@ const getRequesterLabel = (ticket) =>
 const TaskManagement = () => {
     const hasPermission = useAuthStore((state) => state.hasPermission);
     const authUser = useAuthStore((state) => state.user);
+    const isSuperAdmin = authUser?.role === 'super_admin';
     const isWorker = authUser?.role === 'worker' ||
         authUser?.ticketRole === 'worker' ||
         authUser?.is_worker === true;
@@ -274,6 +276,34 @@ const TaskManagement = () => {
         },
         onError: (error) => toast.error(error.response?.data?.message || 'Unable to submit approval decision')
     });
+
+    const [ticketToDelete, setTicketToDelete] = useState(null);
+
+    const deleteTicketMutation = useMutation({
+        mutationFn: async (ticketId) => {
+            const response = await api.delete(`/tickets/${ticketId}`);
+            return response.data;
+        },
+        onSuccess: (data) => {
+            toast.success(data?.message || 'Complaint deleted successfully');
+            setTicketToDelete(null);
+            setSelectedTicket(null);
+            setTicketInitialAction(null);
+            queryClient.invalidateQueries(['tickets']);
+            queryClient.invalidateQueries(['ticket-stats']);
+            queryClient.invalidateQueries(['ticket-source-counts']);
+        },
+        onError: (err) => toast.error(err.response?.data?.message || 'Failed to delete complaint')
+    });
+
+    const handleDeleteTicket = (ticket) => {
+        setTicketToDelete(ticket);
+    };
+
+    const confirmDelete = () => {
+        if (!ticketToDelete) return;
+        deleteTicketMutation.mutate(ticketToDelete.id);
+    };
 
     // Filter Logic
     const allTickets = ticketsData?.data || [];
@@ -617,6 +647,15 @@ const TaskManagement = () => {
                                                 <button onClick={() => openStatusEditor(ticket)} className="p-2 text-purple-600  rounded-lg transition-colors border border-transparent " title="Update Status">
                                                     <Edit size={18} />
                                                 </button>
+                                                {isSuperAdmin && (
+                                                    <button
+                                                        onClick={() => handleDeleteTicket(ticket)}
+                                                        className="p-2 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors border border-transparent"
+                                                        title="Delete Complaint"
+                                                    >
+                                                        <Trash2 size={18} />
+                                                    </button>
+                                                )}
                                             </div>
                                         </td>
                                     </tr>
@@ -652,6 +691,7 @@ const TaskManagement = () => {
                     isLoading={ticketDetailsLoading && !ticketDetails}
                     initialAction={ticketInitialAction}
                     canManageAssignments={!isWorker}
+                    onDeleteTicket={isSuperAdmin ? () => handleDeleteTicket(ticketDetails || selectedTicket) : undefined}
                     onClose={() => {
                         setSelectedTicket(null);
                         setTicketInitialAction(null);
@@ -968,6 +1008,97 @@ const TaskManagement = () => {
                                 className="btn-primary"
                             >
                                 {commentMutation.isPending ? 'Adding...' : 'Add Comment'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Delete Confirmation Modal for Superadmin */}
+            {ticketToDelete && (
+                <div
+                    className="modal-overlay"
+                    style={{
+                        position: 'fixed',
+                        inset: 0,
+                        zIndex: 10050,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        backgroundColor: 'rgba(0,0,0,0.5)',
+                        backdropFilter: 'blur(4px)'
+                    }}
+                    onClick={() => setTicketToDelete(null)}
+                >
+                    <div
+                        className="modal-content animate-in zoom-in-95 duration-200"
+                        style={{
+                            width: '100%',
+                            maxWidth: '440px',
+                            margin: '1rem',
+                            backgroundColor: 'var(--surface, #FFFFFF)',
+                            borderRadius: '1.25rem',
+                            padding: '1.75rem',
+                            boxShadow: '0 20px 25px -5px rgba(0,0,0,0.25)',
+                            border: '1px solid var(--border, #E5E7EB)'
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.875rem', marginBottom: '1.25rem' }}>
+                            <div style={{ width: '42px', height: '42px', borderRadius: '50%', backgroundColor: '#FEE2E2', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#DC2626', flexShrink: 0 }}>
+                                <Trash2 size={20} />
+                            </div>
+                            <div>
+                                <h3 style={{ fontSize: '1.125rem', fontWeight: 800, color: 'var(--text-primary, #111827)', margin: 0 }}>
+                                    Delete Complaint
+                                </h3>
+                                <p style={{ fontSize: '0.8125rem', color: '#6B7280', margin: '2px 0 0 0', fontWeight: 600 }}>
+                                    REF: {ticketToDelete.ticket_number || ticketToDelete.id}
+                                </p>
+                            </div>
+                        </div>
+                        <p style={{ fontSize: '0.875rem', color: '#4B5563', lineHeight: 1.55, marginBottom: '1.5rem' }}>
+                            Are you sure you want to permanently delete this complaint <strong style={{ color: '#111827' }}>"{ticketToDelete.title}"</strong>?
+                            <br /><br />
+                            This will remove all associated assignment logs, approvals, and history. This action cannot be undone.
+                        </p>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
+                            <button
+                                type="button"
+                                onClick={() => setTicketToDelete(null)}
+                                disabled={deleteTicketMutation.isPending}
+                                style={{
+                                    padding: '0.55rem 1.1rem',
+                                    borderRadius: '0.5rem',
+                                    border: '1px solid #D1D5DB',
+                                    backgroundColor: '#FFFFFF',
+                                    color: '#374151',
+                                    fontSize: '0.875rem',
+                                    fontWeight: 600,
+                                    cursor: 'pointer'
+                                }}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                onClick={confirmDelete}
+                                disabled={deleteTicketMutation.isPending}
+                                style={{
+                                    padding: '0.55rem 1.1rem',
+                                    borderRadius: '0.5rem',
+                                    border: 'none',
+                                    backgroundColor: '#DC2626',
+                                    color: '#FFFFFF',
+                                    fontSize: '0.875rem',
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '0.5rem'
+                                }}
+                            >
+                                {deleteTicketMutation.isPending ? 'Deleting...' : 'Delete Complaint'}
                             </button>
                         </div>
                     </div>

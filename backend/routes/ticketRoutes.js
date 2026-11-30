@@ -101,4 +101,10 @@ router.post(
     ticketController.submitFeedback
 );
 
+router.delete(
+    '/:id',
+    verifyRole(USER_ROLES.SUPER_ADMIN),
+    ticketController.deleteTicket
+);
+
 module.exports = router;

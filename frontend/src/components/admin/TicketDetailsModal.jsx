@@ -11,8 +11,10 @@ import {
     User,
     MapPin,
     Search,
-    Lock as LockIcon
+    Lock as LockIcon,
+    Trash2
 } from 'lucide-react';
+import useAuthStore from '../../store/authStore';
 import TicketStepper from './TicketStepper';
 import { resolveTicketPhotoUrl } from '../../utils/ticketPhoto';
 import { getFeedbackSatisfaction } from '../../utils/ticketFeedback';
@@ -75,8 +77,11 @@ const TicketDetailsModal = ({
     approvalData = null,
     approvalLoading = false,
     onApprovalDecision,
-    approvalSaving = false
+    approvalSaving = false,
+    onDeleteTicket
 }) => {
+    const user = useAuthStore((state) => state.user);
+    const isSuperAdmin = user?.role === 'super_admin';
     const [showAssignmentEditor, setShowAssignmentEditor] = useState(initialAction === 'assign');
     const [showResponseEditor, setShowResponseEditor] = useState(initialAction === 'response');
     const [assigneeSearch, setAssigneeSearch] = useState('');
@@ -156,9 +161,35 @@ const TicketDetailsModal = ({
                             </div>
                         </div>
                     </div>
-                    <button onClick={onClose} aria-label="Close complaint details" style={{ padding: '0.75rem', backgroundColor: 'var(--background, #FAFAF5)', color: 'var(--text-primary, #333333)', borderRadius: '1rem', border: 'none', cursor: 'pointer', transition: 'background-color 0.2s' }}>
-                        <X size={24} />
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                        {isSuperAdmin && onDeleteTicket && (
+                            <button
+                                type="button"
+                                onClick={onDeleteTicket}
+                                style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '0.375rem',
+                                    padding: '0.625rem 0.875rem',
+                                    backgroundColor: '#FEE2E2',
+                                    color: '#DC2626',
+                                    borderRadius: '0.75rem',
+                                    border: '1px solid #FECACA',
+                                    fontWeight: 600,
+                                    fontSize: '0.8125rem',
+                                    cursor: 'pointer',
+                                    transition: 'all 0.15s'
+                                }}
+                                title="Delete Complaint"
+                            >
+                                <Trash2 size={16} />
+                                <span>Delete Complaint</span>
+                            </button>
+                        )}
+                        <button onClick={onClose} aria-label="Close complaint details" style={{ padding: '0.75rem', backgroundColor: 'var(--background, #FAFAF5)', color: 'var(--text-primary, #333333)', borderRadius: '1rem', border: 'none', cursor: 'pointer', transition: 'background-color 0.2s' }}>
+                            <X size={24} />
+                        </button>
+                    </div>
                 </div>
 
                 <div className="ticket-details-body" style={{ padding: '2rem 2.5rem', display: 'flex', flexDirection: 'column', gap: '2rem', overflowY: 'auto', flex: 1 }}>

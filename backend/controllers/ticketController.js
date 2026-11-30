@@ -882,3 +882,59 @@ exports.getTicketStats = async (req, res) => {
         res.status(500).json({ success: false, message: 'Error fetching complaint statistics', error: error.message });
     }
 };
+
+exports.deleteTicket = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const user = req.user;
+
+        if (user?.role !== 'super_admin') {
+            return res.status(403).json({
+                success: false,
+                message: 'Access denied. Only Superadmin can delete complaints.'
+            });
+        }
+
+        const [tickets] = await masterPool.query(
+            'SELECT id, complaint_number, photo_url FROM complaints WHERE id = ?',
+            [id]
+        );
+
+        if (tickets.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: 'Complaint not found'
+            });
+        }
+
+        const ticket = tickets[0];
+
+        // Delete photo file if present locally
+        if (ticket.photo_url) {
+            try {
+                const relPath = ticket.photo_url.startsWith('/') ? ticket.photo_url.slice(1) : ticket.photo_url;
+                const filePath = path.join(__dirname, '..', relPath);
+                if (fs.existsSync(filePath)) {
+                    fs.unlinkSync(filePath);
+                }
+            } catch (fileErr) {
+                console.warn('Could not delete photo file for complaint:', fileErr.message);
+            }
+        }
+
+        // Delete from complaints (cascade constraints handle approval instances, steps, members)
+        await masterPool.query('DELETE FROM complaints WHERE id = ?', [id]);
+
+        return res.json({
+            success: true,
+            message: `Complaint ${ticket.complaint_number || id} deleted successfully`
+        });
+    } catch (error) {
+        console.error('Error deleting complaint:', error);
+        return res.status(500).json({
+            success: false,
+            message: 'Failed to delete complaint',
+            error: error.message
+        });
+    }
+};
