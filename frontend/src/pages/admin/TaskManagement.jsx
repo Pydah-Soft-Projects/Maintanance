@@ -13,7 +13,22 @@ import {
     GraduationCap,
     Briefcase,
     LayoutGrid,
-    Trash2
+    Trash2,
+    Zap,
+    Droplets,
+    Sparkles,
+    Wifi,
+    Monitor,
+    Hammer,
+    Wind,
+    ShieldAlert,
+    Home,
+    Building2,
+    Wrench,
+    Tag,
+    Layers,
+    Utensils,
+    KeyRound
 } from 'lucide-react';
 import api from '../../config/api';
 import toast from 'react-hot-toast';
@@ -38,6 +53,53 @@ const STATUS_LABELS = {
     completed: 'Completed',
     closed: 'Closed',
     rejected: 'Rejected'
+};
+
+const CATEGORY_PALETTES = [
+    { backgroundColor: '#FEF3C7', color: '#B45309', borderColor: '#FDE68A' }, // Amber
+    { backgroundColor: '#E0F2FE', color: '#0369A1', borderColor: '#BAE6FD' }, // Sky
+    { backgroundColor: '#DCFCE7', color: '#15803D', borderColor: '#BBF7D0' }, // Emerald
+    { backgroundColor: '#EDE9FE', color: '#6D28D9', borderColor: '#DDD6FE' }, // Violet
+    { backgroundColor: '#FFE4E6', color: '#BE123C', borderColor: '#FECDD3' }, // Rose
+    { backgroundColor: '#FFEDD5', color: '#C2410C', borderColor: '#FED7AA' }, // Orange
+    { backgroundColor: '#E0E7FF', color: '#4338CA', borderColor: '#C7D2FE' }, // Indigo
+    { backgroundColor: '#CFFAFE', color: '#0E7490', borderColor: '#A5F3FC' }, // Cyan
+    { backgroundColor: '#CCFBF1', color: '#0F766E', borderColor: '#99F6E4' }, // Teal
+    { backgroundColor: '#FCE7F3', color: '#BE185D', borderColor: '#FBCFE8' }  // Pink
+];
+
+const FALLBACK_CATEGORY_ICONS = [Wrench, Layers, Tag, Building2, Hammer];
+
+const getCategoryVisual = (categoryName, categoryId) => {
+    const name = String(categoryName || '').toLowerCase();
+    let Icon = null;
+
+    if (/electr|power|fan|light|switch|bulb|wire|voltage/.test(name)) Icon = Zap;
+    else if (/plumb|water|pipe|leak|tap|washroom|toilet|bath|drain/.test(name)) Icon = Droplets;
+    else if (/clean|house|hygien|sanit|sweep|trash|waste/.test(name)) Icon = Sparkles;
+    else if (/wifi|internet|network|lan|router/.test(name)) Icon = Wifi;
+    else if (/it\b|comp|system|laptop|printer|projector|tech|software|hardware/.test(name)) Icon = Monitor;
+    else if (/furnitur|carpent|wood|door|bench|chair|desk|table/.test(name)) Icon = Hammer;
+    else if (/ac\b|air|cool|hvac|vent|heat/.test(name)) Icon = Wind;
+    else if (/secur|cctv|safe|guard|camera|fire/.test(name)) Icon = ShieldAlert;
+    else if (/hostel|room|dorm|bed|accomm/.test(name)) Icon = Home;
+    else if (/civil|build|paint|wall|mason|floor|roof/.test(name)) Icon = Building2;
+    else if (/food|mess|canteen|dining|kitchen/.test(name)) Icon = Utensils;
+    else if (/lock|key|latch/.test(name)) Icon = KeyRound;
+    else if (/maint|repair|mechan/.test(name)) Icon = Wrench;
+
+    const hashSource = name || String(categoryId || '0');
+    let hash = 0;
+    for (let i = 0; i < hashSource.length; i += 1) {
+        hash = (hash * 31 + hashSource.charCodeAt(i)) >>> 0;
+    }
+
+    if (!Icon) {
+        Icon = FALLBACK_CATEGORY_ICONS[hash % FALLBACK_CATEGORY_ICONS.length];
+    }
+
+    const palette = CATEGORY_PALETTES[hash % CATEGORY_PALETTES.length];
+    return { Icon, style: palette };
 };
 
 const COMPLAINT_SOURCES = [
@@ -329,6 +391,8 @@ const TaskManagement = () => {
             ticket.title.toLowerCase().includes(filters.search.toLowerCase()) ||
             (ticket.complaint_number && String(ticket.complaint_number).toLowerCase().includes(filters.search.toLowerCase())) ||
             (ticket.ticket_number && String(ticket.ticket_number).toLowerCase().includes(filters.search.toLowerCase())) ||
+            (ticket.category_name && ticket.category_name.toLowerCase().includes(filters.search.toLowerCase())) ||
+            (ticket.sub_category_name && ticket.sub_category_name.toLowerCase().includes(filters.search.toLowerCase())) ||
             String(ticket.id).includes(filters.search.toLowerCase()) ||
             getRequesterLabel(ticket).toLowerCase().includes(filters.search.toLowerCase())
             : true;
@@ -540,34 +604,34 @@ const TaskManagement = () => {
                 </div>
 
                 {/* Counter & Status Header */}
-                <div style={{ padding: '0.625rem 1.25rem', backgroundColor: '#F8FAFC', borderBottom: '1px solid #E2E8F0', fontSize: '0.8125rem', color: '#64748B', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div className="complaints-counter-bar">
                     <span>
-                        Showing <strong style={{ color: '#0F172A', fontWeight: 700 }}>{prioritizedTickets.length}</strong> {prioritizedTickets.length === 1 ? 'complaint' : 'complaints'}
+                        Showing <strong className="complaints-counter-num">{prioritizedTickets.length}</strong> {prioritizedTickets.length === 1 ? 'complaint' : 'complaints'}
                         {filters.category_id || filters.search ? ` (filtered from ${sourceTickets.length} total)` : ''}
                     </span>
                     {(filters.category_id || filters.search) && (
                         <button
                             type="button"
                             onClick={() => setFilters({ category_id: '', assigned_to: '', search: '' })}
-                            style={{ fontSize: '0.75rem', color: '#2563EB', fontWeight: 600, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+                            className="complaints-reset-btn"
                         >
                             Reset filters
                         </button>
                     )}
                 </div>
 
-                {/* Table Section - Pure CSS */}
-                <div className="admin-table-scroll-container">
+                {/* Table Section - Pure CSS (Desktop/Tablet) */}
+                <div className="admin-table-scroll-container complaints-desktop-table">
                     <table className="admin-table">
                         <thead>
                             <tr>
                                 <th>Ref #</th>
-                                <th>Title</th>
                                 <th>{!isWorker && referenceSite === 'HRMS' ? 'Faculty' : 'Requester'}</th>
-                                <th>Reference Site</th>
-                                <th>Category</th>
+                                <th>Title</th>
+                                <th>Source</th>
+                                <th>Category &amp; Type</th>
                                 <th>Status</th>
-                                <th>Actions</th>
+                                <th style={{ textAlign: 'right' }}>Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -584,6 +648,7 @@ const TaskManagement = () => {
                                         currentCategories.includes(String(ticket.category_id));
                                     const hasScopeMatch = matchesSubcategory || matchesCategory;
                                     const canApprove = ticket.approval?.state === 'pending' && ticket.approval.can_act;
+                                    const { Icon: CategoryIcon, style: categoryStyle } = getCategoryVisual(ticket.category_name, ticket.category_id);
                                     return (
                                     <tr
                                         key={ticket.id}
@@ -591,27 +656,8 @@ const TaskManagement = () => {
                                         onClick={() => openTicketDetails(ticket)}
                                     >
                                         <td>
-                                            <span className="text-sm font-bold text-gray-900">{ticket.ticket_number}</span>
+                                            <span className="text-sm font-bold text-gray-900" style={{ fontVariantNumeric: 'tabular-nums' }}>{ticket.ticket_number}</span>
                                             <div className="text-xs text-gray-500 mt-0.5">{new Date(ticket.created_at).toLocaleDateString()}</div>
-                                        </td>
-                                        <td>
-                                            <div className="text-sm font-medium text-gray-900 truncate max-w-xs">{ticket.title}</div>
-                                            {(assignedToCurrentUser || hasScopeMatch) && (
-                                                <span className={`ticket-priority-badge ${assignedToCurrentUser ? 'is-assigned' : ''}`}>
-                                                    {assignedToCurrentUser
-                                                        ? 'Assigned to you'
-                                                        : matchesSubcategory
-                                                            ? 'Your sub-category'
-                                                            : 'Your category'}
-                                                </span>
-                                            )}
-                                            {ticket.approval?.state === 'pending' && (
-                                                <span className={`ticket-priority-badge ${canApprove ? 'is-approval' : ''}`}>
-                                                    {canApprove
-                                                        ? `Your approval · ${ticket.approval.current_stage_name}`
-                                                        : `Approval · ${ticket.approval.current_stage_name}`}
-                                                </span>
-                                            )}
                                         </td>
                                         <td>
                                             <div className="text-sm font-medium text-gray-900">{getRequesterLabel(ticket)}</div>
@@ -620,14 +666,41 @@ const TaskManagement = () => {
                                             )}
                                         </td>
                                         <td>
-                                            <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700">
+                                            <div className="text-sm font-semibold text-gray-900 truncate max-w-xs">{ticket.title}</div>
+                                            {(assignedToCurrentUser || ticket.approval?.state === 'pending') && (
+                                                <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                                    {assignedToCurrentUser && (
+                                                        <span className="ticket-priority-badge is-assigned">
+                                                            Assigned to you
+                                                        </span>
+                                                    )}
+                                                    {ticket.approval?.state === 'pending' && (
+                                                        <span className={`ticket-priority-badge ${canApprove ? 'is-approval' : ''}`}>
+                                                            {canApprove
+                                                                ? `Your approval · ${ticket.approval.current_stage_name}`
+                                                                : `Approval · ${ticket.approval.current_stage_name}`}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </td>
+                                        <td>
+                                            <span className="source-pill">
                                                 {ticket.reference_site || 'Unassigned'}
                                             </span>
                                         </td>
                                         <td>
-                                            <span className="px-2.5 py-1 bg-gray-100 text-gray-700 text-xs font-medium rounded-md border border-gray-200">
-                                                {ticket.category_name}
-                                            </span>
+                                            <div className="category-type-cell">
+                                                <span className="category-main-pill" style={categoryStyle}>
+                                                    <CategoryIcon size={13} strokeWidth={2.2} style={{ flexShrink: 0 }} />
+                                                    <span>{ticket.category_name || 'Uncategorized'}</span>
+                                                </span>
+                                                {ticket.sub_category_name && (
+                                                    <span className="category-sub-label">
+                                                        ↳ {ticket.sub_category_name}
+                                                    </span>
+                                                )}
+                                            </div>
                                         </td>
                                         <td>
                                             <span className={`status-badge ${STATUS_COLORS[ticket.status]}`}>
@@ -635,25 +708,25 @@ const TaskManagement = () => {
                                             </span>
                                         </td>
                                         <td onClick={(e) => e.stopPropagation()}>
-                                            <div className="flex items-center gap-2">
-                                                <button onClick={() => openTicketDetails(ticket)} className="p-2 text-gray-500 rounded-lg transition-colors border border-transparent" title="View Details">
-                                                    <Eye size={18} />
+                                            <div className="flex items-center justify-end gap-1.5">
+                                                <button onClick={() => openTicketDetails(ticket)} className="action-icon-btn action-view" title="View Details">
+                                                    <Eye size={17} />
                                                 </button>
                                                 {!isWorker && (
-                                                    <button onClick={() => openAssignmentEditor(ticket)} disabled={ticket.approval?.state === 'pending'} className="p-2 text-green-600 rounded-lg border border-transparent disabled:cursor-not-allowed disabled:opacity-40" title={ticket.approval?.state === 'pending' ? 'Approval must finish before assignment' : 'Assign'}>
-                                                        <UserPlus size={18} />
+                                                    <button onClick={() => openAssignmentEditor(ticket)} disabled={ticket.approval?.state === 'pending'} className="action-icon-btn action-assign" title={ticket.approval?.state === 'pending' ? 'Approval must finish before assignment' : 'Assign'}>
+                                                        <UserPlus size={17} />
                                                     </button>
                                                 )}
-                                                <button onClick={() => openStatusEditor(ticket)} className="p-2 text-purple-600  rounded-lg transition-colors border border-transparent " title="Update Status">
-                                                    <Edit size={18} />
+                                                <button onClick={() => openStatusEditor(ticket)} className="action-icon-btn action-edit" title="Update Status">
+                                                    <Edit size={17} />
                                                 </button>
                                                 {isSuperAdmin && (
                                                     <button
                                                         onClick={() => handleDeleteTicket(ticket)}
-                                                        className="p-2 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors border border-transparent"
+                                                        className="action-icon-btn action-delete"
                                                         title="Delete Complaint"
                                                     >
-                                                        <Trash2 size={18} />
+                                                        <Trash2 size={17} />
                                                     </button>
                                                 )}
                                             </div>
@@ -680,6 +753,119 @@ const TaskManagement = () => {
                             )}
                         </tbody>
                     </table>
+                </div>
+
+                {/* Mobile Card List (< 768px) */}
+                <div className="complaints-mobile-list">
+                    {filteredTickets.length > 0 ? (
+                        prioritizedTickets.map((ticket) => {
+                            const assignedToCurrentUser = ticket.assignments?.some((assignment) =>
+                                currentUserId != null &&
+                                String(assignment.assigned_to) === String(currentUserId) &&
+                                assignment.is_active !== false
+                            );
+                            const canApprove = ticket.approval?.state === 'pending' && ticket.approval.can_act;
+                            const { Icon: CategoryIcon, style: categoryStyle } = getCategoryVisual(ticket.category_name, ticket.category_id);
+
+                            return (
+                                <div
+                                    key={`mobile-${ticket.id}`}
+                                    className={`complaint-mobile-card ${canApprove ? 'is-approval' : assignedToCurrentUser ? 'is-assigned' : ''}`}
+                                    onClick={() => openTicketDetails(ticket)}
+                                >
+                                    <div className="complaint-mobile-top">
+                                        <div className="complaint-mobile-ref-wrap">
+                                            <span className="complaint-mobile-ref">{ticket.ticket_number}</span>
+                                            <span className="complaint-mobile-date">{new Date(ticket.created_at).toLocaleDateString()}</span>
+                                        </div>
+                                        <span className={`status-badge ${STATUS_COLORS[ticket.status]}`}>
+                                            {STATUS_LABELS[ticket.status]}
+                                        </span>
+                                    </div>
+
+                                    <div className="complaint-mobile-requester">
+                                        <span className="complaint-mobile-requester-name">{getRequesterLabel(ticket)}</span>
+                                        {(isWorker || referenceSite !== 'HRMS') && ticket.admission_number && (
+                                            <span className="complaint-mobile-requester-id">{ticket.admission_number}</span>
+                                        )}
+                                        <span className="source-pill" style={{ marginLeft: 'auto' }}>
+                                            {ticket.reference_site || 'Unassigned'}
+                                        </span>
+                                    </div>
+
+                                    <div className="complaint-mobile-title">
+                                        {ticket.title}
+                                    </div>
+
+                                    {(assignedToCurrentUser || ticket.approval?.state === 'pending') && (
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            {assignedToCurrentUser && (
+                                                <span className="ticket-priority-badge is-assigned">
+                                                    Assigned to you
+                                                </span>
+                                            )}
+                                            {ticket.approval?.state === 'pending' && (
+                                                <span className={`ticket-priority-badge ${canApprove ? 'is-approval' : ''}`}>
+                                                    {canApprove
+                                                        ? `Your approval · ${ticket.approval.current_stage_name}`
+                                                        : `Approval · ${ticket.approval.current_stage_name}`}
+                                                </span>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    <div className="complaint-mobile-footer">
+                                        <div className="category-type-cell">
+                                            <span className="category-main-pill" style={categoryStyle}>
+                                                <CategoryIcon size={13} strokeWidth={2.2} style={{ flexShrink: 0 }} />
+                                                <span>{ticket.category_name || 'Uncategorized'}</span>
+                                            </span>
+                                            {ticket.sub_category_name && (
+                                                <span className="category-sub-label">
+                                                    ↳ {ticket.sub_category_name}
+                                                </span>
+                                            )}
+                                        </div>
+
+                                        <div className="complaint-mobile-actions" onClick={(e) => e.stopPropagation()}>
+                                            <button onClick={() => openTicketDetails(ticket)} className="action-icon-btn action-view" title="View Details">
+                                                <Eye size={17} />
+                                            </button>
+                                            {!isWorker && (
+                                                <button onClick={() => openAssignmentEditor(ticket)} disabled={ticket.approval?.state === 'pending'} className="action-icon-btn action-assign" title={ticket.approval?.state === 'pending' ? 'Approval must finish before assignment' : 'Assign'}>
+                                                    <UserPlus size={17} />
+                                                </button>
+                                            )}
+                                            <button onClick={() => openStatusEditor(ticket)} className="action-icon-btn action-edit" title="Update Status">
+                                                <Edit size={17} />
+                                            </button>
+                                            {isSuperAdmin && (
+                                                <button
+                                                    onClick={() => handleDeleteTicket(ticket)}
+                                                    className="action-icon-btn action-delete"
+                                                    title="Delete Complaint"
+                                                >
+                                                    <Trash2 size={17} />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            );
+                        })
+                    ) : (
+                        <div className="flex flex-col items-center justify-center text-gray-500 py-12 px-4 text-center">
+                            <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center mb-4">
+                                <Ticket size={32} className="text-gray-300" />
+                            </div>
+                            <p className="text-lg font-medium text-gray-900">
+                                No {isWorker ? 'assigned complaints' : selectedSource?.label || 'complaints'} found
+                            </p>
+                            <p className="text-sm mt-1">
+                                {isWorker ? 'Complaints assigned to you will appear here.' : 'Try another source tab or adjust your filters'}
+                            </p>
+                        </div>
+                    )}
                 </div>
             </div>
 

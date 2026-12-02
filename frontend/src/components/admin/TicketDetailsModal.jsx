@@ -12,7 +12,10 @@ import {
     MapPin,
     Search,
     Lock as LockIcon,
-    Trash2
+    Trash2,
+    FileText,
+    Calendar,
+    RotateCcw
 } from 'lucide-react';
 import useAuthStore from '../../store/authStore';
 import TicketStepper from './TicketStepper';
@@ -26,7 +29,8 @@ const STATUS_COLORS = {
     resolving: 'bg-purple-100 text-purple-800 border-purple-200',
     completed: 'bg-green-100 text-green-800 border-green-200',
     closed: 'bg-gray-100 text-gray-800 border-gray-200',
-    rejected: 'bg-red-100 text-red-800 border-red-200'
+    rejected: 'bg-red-100 text-red-800 border-red-200',
+    reopened: 'bg-amber-100 text-amber-800 border-amber-200'
 };
 
 const STATUS_LABELS = {
@@ -35,7 +39,8 @@ const STATUS_LABELS = {
     resolving: 'Resolving',
     completed: 'Completed',
     closed: 'Closed',
-    rejected: 'Rejected'
+    rejected: 'Rejected',
+    reopened: 'Reopened'
 };
 
 const APPROVAL_ROLE_LABELS = {
@@ -135,6 +140,54 @@ const TicketDetailsModal = ({
         !String(ticket.admission_number).startsWith('HRMS-');
     const showAdmissionNumber = ticket.requester_type !== 'staff' && ticket.admission_number;
 
+    const rawStatusHistory = Array.isArray(ticket.status_history) ? ticket.status_history : [];
+    const parseTimestamp = (value) => {
+        if (!value) return null;
+        let normalized = String(value).trim();
+        if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(normalized)) {
+            normalized = normalized.replace(' ', 'T').replace(/\.\d+$/, '');
+        }
+        const parsed = new Date(normalized);
+        return Number.isNaN(parsed.getTime()) ? null : parsed;
+    };
+    const formatDateTime = (value) => {
+        const parsed = parseTimestamp(value);
+        if (!parsed) return null;
+        return parsed.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    };
+
+    const statusHistory = rawStatusHistory
+        .map((entry, idx) => {
+            const newStatus = entry.new_status || entry.status || null;
+            const oldStatus = entry.old_status || null;
+            const timestamp = entry.created_at || entry.updated_at || null;
+            const actor = entry.changed_by_name || entry.updated_by || null;
+            const isReopen =
+                newStatus === 'reopened' ||
+                (['completed', 'closed'].includes(oldStatus) && !['completed', 'closed'].includes(newStatus));
+            return {
+                ...entry,
+                _key: entry.id || `${idx}-${timestamp || ''}-${newStatus || ''}`,
+                newStatus,
+                oldStatus,
+                timestamp,
+                actor,
+                isReopen,
+                _timeMs: parseTimestamp(timestamp)?.getTime() || 0
+            };
+        })
+        .filter((entry) => entry.newStatus || entry.timestamp)
+        .sort((a, b) => b._timeMs - a._timeMs);
+
+    const completedEntries = statusHistory.filter((entry) => entry.newStatus === 'completed');
+    const completedAt = ticket.resolved_at || completedEntries[0]?.timestamp || null;
+
+    const closedEntries = statusHistory.filter((entry) => entry.newStatus === 'closed');
+    const closedAt = ticket.closed_at || closedEntries[0]?.timestamp || null;
+
+    const reopenedEntries = statusHistory.filter((entry) => entry.isReopen);
+    const hasBeenReopened = reopenedEntries.length > 0 || (Boolean(completedAt) && !['completed', 'closed'].includes(ticket.status));
+
     return createPortal(
         <div
             className="modal-overlay"
@@ -205,131 +258,261 @@ const TicketDetailsModal = ({
                     </div>
 
                     <div className="ticket-details-grid" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '2.5rem' }}>
-                        {/* Left Column: Details */}
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+                        {/* Left Column: Individual Sections */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
 
-                            {/* Title & Type */}
-                            <div className="ticket-summary-card" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', padding: '1.5rem', backgroundColor: 'var(--background, #FAFAF5)', borderRadius: '1.5rem', border: '1px solid #f3f4f6' }}>
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                                    <label style={{ fontSize: '0.625rem', textTransform: 'uppercase', fontWeight: 900, color: 'var(--text-primary, #333333)', letterSpacing: '0.05em' }}>Subject</label>
-                                    <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-primary, #333333)', lineHeight: 1.3 }}>{ticket.title}</h3>
+                            {/* Section 1: Student / Requester Details */}
+                            <div className="ticket-section-card">
+                                <div className="ticket-section-header">
+                                    <User size={15} />
+                                    <span>{ticket.requester_type === 'staff' ? 'Faculty / Staff Details' : 'Student Details'}</span>
                                 </div>
-                                <div className="ticket-summary-meta" style={{ display: 'flex', gap: '2rem', borderTop: '1px solid var(--border, #E5E7EB)', paddingTop: '1.5rem' }}>
-                                    <div className="ticket-summary-field" style={{ display: 'flex', flexDirection: 'column', gap: '0.375rem' }}>
-                                        <label style={{ fontSize: '0.625rem', textTransform: 'uppercase', fontWeight: 900, color: 'var(--text-primary, #333333)', letterSpacing: '0.05em' }}>Category</label>
-                                        <p style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary, #333333)' }}>
-                                            {ticket.category_name}
-                                            {ticket.sub_category_name && <span style={{ color: 'var(--text-primary, #333333)', fontWeight: 500, fontSize: '0.875rem' }}> › {ticket.sub_category_name}</span>}
-                                        </p>
-                                    </div>
-                                    <div className="ticket-summary-field" style={{ display: 'flex', flexDirection: 'column', gap: '0.375rem' }}>
-                                        <label style={{ fontSize: '0.625rem', textTransform: 'uppercase', fontWeight: 900, color: 'var(--text-primary, #333333)', letterSpacing: '0.05em' }}>
-                                            {ticket.requester_type === 'staff' ? 'Faculty / Staff' : 'Student'}
-                                        </label>
-                                        <p style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary, #333333)' }}>
+                                <div className="ticket-section-grid">
+                                    <div className="ticket-summary-field">
+                                        <label>Name</label>
+                                        <p>
                                             {requesterName !== 'Unknown' ? requesterName : (ticket.admission_number ? `Staff #${ticket.admission_number}` : 'Unknown')}
                                         </p>
-                                        {showAdmissionNumber && (
-                                            <p style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-primary, #333333)', fontFamily: 'monospace' }}>{ticket.admission_number}</p>
-                                        )}
-                                        {showStaffId && (
-                                            <p style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-primary, #333333)', fontFamily: 'monospace' }}>ID: {ticket.admission_number}</p>
-                                        )}
                                     </div>
+                                    {(showAdmissionNumber || showStaffId) && (
+                                        <div className="ticket-summary-field">
+                                            <label>{showStaffId ? 'Staff ID' : 'Admission No'}</label>
+                                            <p style={{ fontVariantNumeric: 'tabular-nums' }}>{ticket.admission_number}</p>
+                                        </div>
+                                    )}
+                                    {ticket.reference_site && (
+                                        <div className="ticket-summary-field">
+                                            <label>Source</label>
+                                            <p>{ticket.reference_site}</p>
+                                        </div>
+                                    )}
+                                    {ticket.requester_phone && (
+                                        <div className="ticket-summary-field">
+                                            <label>Contact</label>
+                                            <p style={{ fontVariantNumeric: 'tabular-nums' }}>{ticket.requester_phone}</p>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
 
-                            {/* Physical Location Details */}
-                            {(ticket.college_name || ticket.block_no || ticket.floor_no || ticket.room_no) && (
-                                <div className="ticket-location-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', padding: '1.25rem', backgroundColor: 'var(--primary-light, #E8EEE4)', borderRadius: '1.25rem', border: '1px solid var(--primary-light, #E8EEE4)' }}>
-                                    <label style={{ fontSize: '0.6875rem', textTransform: 'uppercase', fontWeight: 900, color: 'var(--primary, #1A2517)', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
-                                        <MapPin size={14} color="var(--primary, #1A2517)" /> Physical Location
-                                    </label>
-                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1.5rem', fontSize: '0.875rem', color: 'var(--primary-hover, #11180F)', fontWeight: 700 }}>
-                                        {ticket.college_name && (
-                                            <div>
-                                                <span style={{ fontSize: '0.6875rem', color: 'var(--primary, #1A2517)', textTransform: 'uppercase', fontWeight: 800, display: 'block' }}>College</span>
-                                                <span>{ticket.college_name}</span>
+                            {/* Section 2: Complaint Details */}
+                            <div className="ticket-section-card">
+                                <div className="ticket-section-header">
+                                    <FileText size={15} />
+                                    <span>Complaint Details</span>
+                                </div>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.875rem' }}>
+                                    <div className="ticket-section-grid">
+                                        <div className="ticket-summary-field">
+                                            <label>Subject</label>
+                                            <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary, #333333)', lineHeight: 1.4 }}>
+                                                {ticket.title}
+                                            </h3>
+                                        </div>
+                                        <div className="ticket-summary-field">
+                                            <label>Category &amp; Type</label>
+                                            <p>
+                                                {ticket.category_name || 'Uncategorized'}
+                                                {ticket.sub_category_name && (
+                                                    <span style={{ color: 'var(--text-secondary, #64748B)', fontWeight: 500, fontSize: '0.875rem' }}>
+                                                        {' '}› {ticket.sub_category_name}
+                                                    </span>
+                                                )}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="ticket-summary-field">
+                                        <label>Description</label>
+                                        <div className="ticket-description-inset">
+                                            <p style={{ margin: 0, color: 'var(--text-primary, #333333)', lineHeight: 1.65, fontWeight: 500, whiteSpace: 'pre-wrap', fontSize: '0.9rem' }}>
+                                                {ticket.description || <span style={{ color: 'var(--text-muted, #64748B)', fontStyle: 'italic' }}>No detailed description provided.</span>}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    {photoSrc && (
+                                        <div className="ticket-summary-field">
+                                            <label>Attachment</label>
+                                            <div style={{ marginTop: '0.25rem', borderRadius: '0.75rem', overflow: 'hidden', border: '1px solid var(--border, #E5E7EB)', backgroundColor: 'var(--background, #FAFAF5)' }}>
+                                                <img src={photoSrc} alt="Ticket attachment" style={{ width: '100%', maxHeight: '360px', objectFit: 'contain' }} />
                                             </div>
-                                        )}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Section 3: Location Details */}
+                            <div className="ticket-section-card ticket-location-card">
+                                <div className="ticket-section-header is-location">
+                                    <MapPin size={15} />
+                                    <span>Location Details</span>
+                                </div>
+                                {(ticket.block_no || ticket.floor_no || ticket.room_no) ? (
+                                    <div className="ticket-section-grid">
                                         {ticket.block_no && (
-                                            <div>
-                                                <span style={{ fontSize: '0.6875rem', color: 'var(--primary, #1A2517)', textTransform: 'uppercase', fontWeight: 800, display: 'block' }}>Block</span>
-                                                <span>{ticket.block_no}</span>
+                                            <div className="ticket-summary-field">
+                                                <label>Block</label>
+                                                <p>{ticket.block_no}</p>
                                             </div>
                                         )}
                                         {ticket.floor_no && (
-                                            <div>
-                                                <span style={{ fontSize: '0.6875rem', color: 'var(--primary, #1A2517)', textTransform: 'uppercase', fontWeight: 800, display: 'block' }}>Floor</span>
-                                                <span>{ticket.floor_no}</span>
+                                            <div className="ticket-summary-field">
+                                                <label>Floor</label>
+                                                <p>{ticket.floor_no}</p>
                                             </div>
                                         )}
                                         {ticket.room_no && (
-                                            <div>
-                                                <span style={{ fontSize: '0.6875rem', color: 'var(--primary, #1A2517)', textTransform: 'uppercase', fontWeight: 800, display: 'block' }}>Room No</span>
-                                                <span>{ticket.room_no}</span>
+                                            <div className="ticket-summary-field">
+                                                <label>Room No</label>
+                                                <p>{ticket.room_no}</p>
                                             </div>
                                         )}
                                     </div>
-                                </div>
-                            )}
-
-                            {/* Description */}
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                                <label style={{ fontSize: '0.625rem', textTransform: 'uppercase', fontWeight: 900, color: 'var(--text-primary, #333333)', letterSpacing: '0.05em' }}>Detailed Description</label>
-                                <div className="ticket-description-card" style={{ padding: '1.5rem', backgroundColor: 'var(--surface, #FFFFFF)', borderRadius: '1.5rem', border: '1px solid var(--border, #E5E7EB)', boxShadow: '0 1px 2px 0 rgba(0, 0, 0, 0.05)' }}>
-                                    <p style={{ color: 'var(--text-primary, #333333)', lineHeight: 1.7, fontWeight: 500, whiteSpace: 'pre-wrap', fontSize: '0.95rem' }}>
-                                        {ticket.description || <span style={{ color: 'var(--text-primary, #333333)', fontStyle: 'italic' }}>No detailed description provided.</span>}
+                                ) : (
+                                    <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted, #64748B)', fontStyle: 'italic' }}>
+                                        No location details provided.
                                     </p>
-                                </div>
+                                )}
                             </div>
 
-                            {/* Photo */}
-                            {photoSrc && (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                                    <label style={{ fontSize: '0.625rem', textTransform: 'uppercase', fontWeight: 900, color: 'var(--text-primary, #333333)', letterSpacing: '0.05em' }}>Attachment</label>
-                                    <div style={{ borderRadius: '1.5rem', overflow: 'hidden', border: '4px solid var(--background, #FAFAF5)', boxShadow: 'inset 0 2px 4px 0 rgba(0,0,0,0.06)' }}>
-                                        <img src={photoSrc} alt="Ticket attachment" style={{ width: '100%', maxHeight: '400px', objectFit: 'contain', backgroundColor: 'var(--background, #FAFAF5)' }} />
+                            {/* Section 4: Timeline & All Status Changes */}
+                            <div className="ticket-section-card">
+                                <div className="ticket-section-header">
+                                    <Calendar size={15} />
+                                    <span>Timeline &amp; Status History</span>
+                                </div>
+                                <div className="ticket-section-grid">
+                                    <div className="ticket-summary-field">
+                                        <label>Submitted On</label>
+                                        <p style={{ fontVariantNumeric: 'tabular-nums' }}>
+                                            {formatDateTime(ticket.created_at) || '—'}
+                                        </p>
                                     </div>
+                                    <div className="ticket-summary-field">
+                                        <label>Completed On</label>
+                                        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.45rem' }}>
+                                            <p style={{ fontVariantNumeric: 'tabular-nums', color: completedAt ? '#15803D' : 'var(--text-muted, #64748B)' }}>
+                                                {formatDateTime(completedAt) || 'Not completed yet'}
+                                            </p>
+                                            {hasBeenReopened && (
+                                                <span className="ticket-reopened-tag">
+                                                    <RotateCcw size={11} />
+                                                    Reopened
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+                                    {closedAt && (
+                                        <div className="ticket-summary-field">
+                                            <label>Closed On</label>
+                                            <p style={{ fontVariantNumeric: 'tabular-nums' }}>
+                                                {formatDateTime(closedAt)}
+                                            </p>
+                                        </div>
+                                    )}
+                                    {reopenedEntries.length > 0 && (
+                                        <div className="ticket-summary-field">
+                                            <label>Last Reopened On</label>
+                                            <p style={{ fontVariantNumeric: 'tabular-nums', color: '#B45309' }}>
+                                                {formatDateTime(reopenedEntries[0].timestamp)}
+                                            </p>
+                                        </div>
+                                    )}
                                 </div>
-                            )}
 
-                            {/* Comments */}
-                            <div style={{ borderTop: '1px solid var(--border, #E5E7EB)', paddingTop: '2rem' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem' }}>
-                                    <h3 style={{ fontSize: '1.125rem', fontWeight: 800, color: 'var(--text-primary, #333333)', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                                        <MessageSquare size={20} className="text-gray-400" />
-                                        Discussion History
-                                    </h3>
-                                </div>
+                                <div className="ticket-history-list">
+                                    <div className="ticket-history-heading">
+                                        <Clock size={13} />
+                                        <span>Status Timeline ({statusHistory.length + 1})</span>
+                                    </div>
+                                    <div className="ticket-vtimeline">
+                                        {statusHistory.map((entry) => {
+                                            const isReopen = entry.isReopen;
+                                            const oldLabel = entry.oldStatus ? (STATUS_LABELS[entry.oldStatus] || entry.oldStatus) : null;
+                                            const newLabel = STATUS_LABELS[entry.newStatus] || entry.newStatus || 'Updated';
+                                            const dotClass = isReopen
+                                                ? 'is-reopen'
+                                                : entry.newStatus === 'completed'
+                                                    ? 'is-completed'
+                                                    : entry.newStatus === 'rejected'
+                                                        ? 'is-rejected'
+                                                        : entry.newStatus === 'closed'
+                                                            ? 'is-closed'
+                                                            : 'is-progress';
 
-                                {ticket.comments && ticket.comments.length > 0 ? (
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                                        {ticket.comments.map((comment) => (
-                                            <div key={comment.id} style={{ display: 'flex', gap: '1rem' }}>
-                                                <div style={{ width: '2.5rem', height: '2.5rem', borderRadius: '50%', backgroundColor: comment.is_internal ? 'var(--warning-light, #FEFCE8)' : 'var(--primary-light, #E8EEE4)', color: comment.is_internal ? 'var(--warning, #A16207)' : 'var(--primary, #1A2517)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '0.875rem', flexShrink: 0 }}>
-                                                    {comment.user_name.charAt(0)}
-                                                </div>
-                                                <div style={{ flex: 1, backgroundColor: comment.is_internal ? 'var(--warning-light, #FEFCE8)' : 'var(--primary-light, #E8EEE4)', padding: '1rem', borderRadius: '0 1rem 1rem 1rem', border: `1px solid ${comment.is_internal ? 'var(--warning-light, #FEFCE8)' : 'var(--primary-light, #E8EEE4)'}` }}>
-                                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                                                        <span style={{ fontWeight: 700, color: 'var(--text-primary, #333333)', fontSize: '0.875rem' }}>{comment.user_name}</span>
-                                                        <span style={{ fontSize: '0.75rem', color: 'var(--text-primary, #333333)' }}>{new Date(comment.created_at).toLocaleString()}</span>
+                                            return (
+                                                <div key={entry._key} className="ticket-vtimeline-item">
+                                                    <span className={`ticket-vtimeline-dot ${dotClass}`} />
+                                                    <div className={`ticket-history-item ${isReopen ? 'is-reopen' : ''}`}>
+                                                        <div className="ticket-history-top">
+                                                            <div className="ticket-history-transition">
+                                                                {oldLabel && (
+                                                                    <>
+                                                                        <span className={`status-badge ${STATUS_COLORS[entry.oldStatus] || 'bg-gray-100 text-gray-800 border-gray-200'}`}>
+                                                                            {oldLabel}
+                                                                        </span>
+                                                                        <span className="ticket-history-arrow">→</span>
+                                                                    </>
+                                                                )}
+                                                                <span className={`status-badge ${STATUS_COLORS[entry.newStatus] || 'bg-gray-100 text-gray-800 border-gray-200'}`}>
+                                                                    {newLabel}
+                                                                </span>
+                                                                {isReopen && entry.newStatus !== 'reopened' && (
+                                                                    <span className="ticket-reopened-tag">
+                                                                        <RotateCcw size={11} />
+                                                                        Reopened
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            <span className="ticket-history-date">
+                                                                {formatDateTime(entry.timestamp) || 'Unknown date'}
+                                                            </span>
+                                                        </div>
+                                                        {(entry.actor || entry.notes) && (
+                                                            <div className="ticket-history-details">
+                                                                {entry.actor && (
+                                                                    <span className="ticket-history-actor">
+                                                                        Updated by <strong>{entry.actor}</strong>
+                                                                    </span>
+                                                                )}
+                                                                {entry.notes && (
+                                                                    <p className="ticket-history-notes">{entry.notes}</p>
+                                                                )}
+                                                            </div>
+                                                        )}
                                                     </div>
-                                                    <p style={{ color: 'var(--text-primary, #333333)', fontSize: '0.875rem', lineHeight: 1.5 }}>{comment.comment_text}</p>
-                                                    {comment.is_internal && <div style={{ display: 'inline-block', marginTop: '0.5rem', fontSize: '0.625rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--warning, #A16207)', backgroundColor: 'var(--warning-light, #FEFCE8)', padding: '0.25rem 0.5rem', borderRadius: '0.25rem' }}>Internal Note</div>}
                                                 </div>
+                                            );
+                                        })}
+
+                                        {/* Initial Submission Event */}
+                                        <div className="ticket-vtimeline-item is-last">
+                                            <span className="ticket-vtimeline-dot is-submitted" />
+                                            <div className="ticket-history-item is-submitted">
+                                                <div className="ticket-history-top">
+                                                    <div className="ticket-history-transition">
+                                                        <span className="status-badge bg-yellow-100 text-yellow-800 border-yellow-200">
+                                                            Complaint Submitted
+                                                        </span>
+                                                    </div>
+                                                    <span className="ticket-history-date">
+                                                        {formatDateTime(ticket.created_at) || '—'}
+                                                    </span>
+                                                </div>
+                                                {requesterName && requesterName !== 'Unknown' && (
+                                                    <div className="ticket-history-details">
+                                                        <span className="ticket-history-actor">
+                                                            Submitted by <strong>{requesterName}</strong>
+                                                        </span>
+                                                    </div>
+                                                )}
                                             </div>
-                                        ))}
+                                        </div>
                                     </div>
-                                ) : (
-                                    <div style={{ padding: '2rem', textAlign: 'center', backgroundColor: 'var(--background, #FAFAF5)', borderRadius: '1rem', border: '1px dashed var(--border, #E5E7EB)', color: 'var(--text-primary, #333333)', fontSize: '0.875rem' }}>
-                                        No comments yet. Start a discussion below.
-                                    </div>
-                                )}
+                                </div>
                             </div>
                         </div>
 
-                        {/* Right Column: Actions & Meta */}
+                        {/* Right Column: Actions & Discussion */}
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
                             {/* Current Status */}
                             <div className="ticket-action-card" style={{ padding: '1.5rem', backgroundColor: 'var(--surface, #FFFFFF)', borderRadius: '1.5rem', border: '1px solid var(--border, #E5E7EB)', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)' }}>
@@ -782,42 +965,85 @@ const TicketDetailsModal = ({
                                 </div>
                             )}
 
-                            {/* Actions Panel */}
-                            <div style={{ marginTop: 'auto', paddingTop: '1.5rem' }}>
-                                {showResponseEditor ? (
-                                    <div className="ticket-inline-editor">
-                                        <label className="ticket-inline-label" htmlFor="ticket-response">Add Response</label>
-                                        <textarea
-                                            id="ticket-response"
-                                            value={commentForm.comment_text}
-                                            onChange={(event) => onCommentChange({ ...commentForm, comment_text: event.target.value })}
-                                            placeholder="Write a response..."
-                                            rows={4}
-                                        />
-                                        <label className="ticket-inline-checkbox">
-                                            <input
-                                                type="checkbox"
-                                                checked={commentForm.is_internal}
-                                                onChange={(event) => onCommentChange({ ...commentForm, is_internal: event.target.checked })}
-                                            />
-                                            Internal note (visible only to staff)
-                                        </label>
-                                        <div className="ticket-inline-actions">
-                                            <button type="button" className="ticket-inline-cancel" onClick={() => setShowResponseEditor(false)}>Cancel</button>
-                                            <button type="button" className="ticket-inline-submit" onClick={onCommentSubmit} disabled={commentSaving}>
-                                                {commentSaving ? 'Sending...' : 'Send response'}
-                                            </button>
-                                        </div>
+                            {/* Discussion Card (History + Add Response) */}
+                            <div className="ticket-section-card ticket-discussion-card">
+                                <div className="ticket-section-header" style={{ justifyContent: 'space-between' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                        <MessageSquare size={15} />
+                                        <span>Discussion History</span>
+                                    </div>
+                                    {ticket.comments?.length > 0 && (
+                                        <span className="ticket-discussion-count">{ticket.comments.length}</span>
+                                    )}
+                                </div>
+
+                                {ticket.comments && ticket.comments.length > 0 ? (
+                                    <div className="ticket-discussion-list">
+                                        {ticket.comments.map((comment) => (
+                                            <div key={comment.id} className="ticket-discussion-item">
+                                                <div
+                                                    className={`ticket-discussion-avatar ${comment.is_internal ? 'is-internal' : ''}`}
+                                                >
+                                                    {(comment.user_name || 'U').charAt(0).toUpperCase()}
+                                                </div>
+                                                <div className={`ticket-discussion-bubble ${comment.is_internal ? 'is-internal' : ''}`}>
+                                                    <div className="ticket-discussion-meta">
+                                                        <span className="ticket-discussion-author">{comment.user_name}</span>
+                                                        <span className="ticket-discussion-time">
+                                                            {formatDateTime(comment.created_at) || new Date(comment.created_at).toLocaleString()}
+                                                        </span>
+                                                    </div>
+                                                    <p className="ticket-discussion-text">{comment.comment_text}</p>
+                                                    {comment.is_internal && (
+                                                        <span className="ticket-discussion-internal-tag">Internal Note</span>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        ))}
                                     </div>
                                 ) : (
-                                    <button
-                                        onClick={() => setShowResponseEditor(true)}
-                                        style={{ width: '100%', padding: '1rem', backgroundColor: 'var(--primary, #1A2517)', color: 'white', borderRadius: '1rem', fontWeight: 700, fontSize: '0.95rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', cursor: 'pointer' }}
-                                    >
-                                        <MessageSquare size={18} />
-                                        Add Response
-                                    </button>
+                                    <div className="ticket-discussion-empty">
+                                        No comments yet. Start a discussion below.
+                                    </div>
                                 )}
+
+                                <div className="ticket-discussion-composer">
+                                    {showResponseEditor ? (
+                                        <div className="ticket-inline-editor">
+                                            <label className="ticket-inline-label" htmlFor="ticket-response">Add Response</label>
+                                            <textarea
+                                                id="ticket-response"
+                                                value={commentForm.comment_text}
+                                                onChange={(event) => onCommentChange({ ...commentForm, comment_text: event.target.value })}
+                                                placeholder="Write a response..."
+                                                rows={4}
+                                            />
+                                            <label className="ticket-inline-checkbox">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={commentForm.is_internal}
+                                                    onChange={(event) => onCommentChange({ ...commentForm, is_internal: event.target.checked })}
+                                                />
+                                                Internal note (visible only to staff)
+                                            </label>
+                                            <div className="ticket-inline-actions">
+                                                <button type="button" className="ticket-inline-cancel" onClick={() => setShowResponseEditor(false)}>Cancel</button>
+                                                <button type="button" className="ticket-inline-submit" onClick={onCommentSubmit} disabled={commentSaving}>
+                                                    {commentSaving ? 'Sending...' : 'Send response'}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowResponseEditor(true)}
+                                            style={{ width: '100%', padding: '0.75rem 1rem', backgroundColor: 'var(--primary, #1A2517)', color: 'white', borderRadius: '0.75rem', border: 'none', fontWeight: 700, fontSize: '0.875rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', cursor: 'pointer' }}
+                                        >
+                                            <MessageSquare size={16} />
+                                            Add Response
+                                        </button>
+                                    )}
+                                </div>
                             </div>
                         </div>
                     </div>

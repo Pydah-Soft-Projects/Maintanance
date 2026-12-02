@@ -104,52 +104,52 @@ const AdminDashboard = () => {
             <div className="dashboard-main-grid animate-fade-in" style={{ animationDelay: '0.1s' }}>
                 <div className="col-span-12">
                     <h2 className="dashboard-section-title">Quick Actions</h2>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div
-                            className="card-base  cursor-pointer transition-all bg-white"
+                            className="card-base quick-action-card cursor-pointer"
                             onClick={() => navigate('/task-management')}
                         >
                             <div className="flex items-center gap-4">
                                 <div className="quick-action-icon icon-blue">
-                                    <Clock size={24} />
+                                    <Clock size={22} />
                                 </div>
-                                <div className="flex-1">
+                                <div className="flex-1 min-w-0">
                                     <h3 className="font-bold text-gray-900">Review Pending Complaints</h3>
                                     <p className="text-sm text-gray-500 mt-1">Check complaints that need attention</p>
                                 </div>
-                                <ArrowRight size={20} className="text-gray-300" />
+                                <ArrowRight size={18} className="quick-action-arrow" />
                             </div>
                         </div>
 
                         <div
-                            className="card-base  cursor-pointer transition-all bg-white"
+                            className="card-base quick-action-card cursor-pointer"
                             onClick={() => navigate('/user-management')}
                         >
                             <div className="flex items-center gap-4">
                                 <div className="quick-action-icon icon-purple">
-                                    <Users size={24} />
+                                    <Users size={22} />
                                 </div>
-                                <div className="flex-1">
+                                <div className="flex-1 min-w-0">
                                     <h3 className="font-bold text-gray-900">Manage Employees</h3>
                                     <p className="text-sm text-gray-500 mt-1">Assign managers and workers</p>
                                 </div>
-                                <ArrowRight size={20} className="text-gray-300" />
+                                <ArrowRight size={18} className="quick-action-arrow" />
                             </div>
                         </div>
 
                         <div
-                            className="card-base  cursor-pointer transition-all bg-white"
+                            className="card-base quick-action-card cursor-pointer"
                             onClick={() => navigate('/configuration')}
                         >
                             <div className="flex items-center gap-4">
                                 <div className="quick-action-icon icon-green">
-                                    <Ticket size={24} />
+                                    <Ticket size={22} />
                                 </div>
-                                <div className="flex-1">
+                                <div className="flex-1 min-w-0">
                                     <h3 className="font-bold text-gray-900">System Configuration</h3>
                                     <p className="text-sm text-gray-500 mt-1">Update ticket headers and settings</p>
                                 </div>
-                                <ArrowRight size={20} className="text-gray-300" />
+                                <ArrowRight size={18} className="quick-action-arrow" />
                             </div>
                         </div>
                     </div>
