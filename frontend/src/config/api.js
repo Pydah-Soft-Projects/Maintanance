@@ -11,15 +11,14 @@ if (rawApiUrl) {
     // Ensure it includes /api
     API_BASE_URL = cleanUrl.endsWith('/api') ? cleanUrl : cleanUrl + '/api';
 } else {
-    // Default to Ticket Backend (5001) for local development
-    // CRITICAL: Must point to port 5001 for ticket-backend, NOT 5000
-    API_BASE_URL = 'http://localhost:5001/api';
+    // Default to Ticket Backend (5005) for local development
+    API_BASE_URL = 'http://localhost:5005/api';
 }
 
 export const API_URL = API_BASE_URL;
 
 // Also create a base URL for static files (without /api)
-export const STATIC_BASE_URL = rawApiUrl ? rawApiUrl.replace(/\/api$/, '') : 'http://localhost:5001';
+export const STATIC_BASE_URL = rawApiUrl ? rawApiUrl.replace(/\/api$/, '') : 'http://localhost:5005';
 
 // For production, ensure we use the same domain for static files
 export const getStaticFileUrl = (filename) => {
@@ -27,7 +26,7 @@ export const getStaticFileUrl = (filename) => {
     if (filename.startsWith('http')) return filename;
 
     // In production, use the same domain as the API but without /api
-    const baseUrl = rawApiUrl ? rawApiUrl.replace(/\/api$/, '') : 'http://localhost:5001';
+    const baseUrl = rawApiUrl ? rawApiUrl.replace(/\/api$/, '') : 'http://localhost:5005';
 
     // Handle cross-domain static file serving
     return `${baseUrl}/uploads/${filename}`;
@@ -50,7 +49,7 @@ export const getStaticFileUrlDirect = (filename) => {
         return `https://pydahsdbms.onrender.com/uploads/${filename}`;
     }
 
-    return `${rawApiUrl ? rawApiUrl.replace(/\/api$/, '') : 'http://localhost:5001'}/uploads/${filename}`;
+    return `${rawApiUrl ? rawApiUrl.replace(/\/api$/, '') : 'http://localhost:5005'}/uploads/${filename}`;
 };
 
 
@@ -90,6 +89,8 @@ api.interceptors.response.use(
                 localStorage.removeItem('user');
                 localStorage.removeItem('userType');
                 localStorage.removeItem('admin');
+                localStorage.removeItem('loginMethod');
+                localStorage.removeItem('pydah_authorized_portals');
                 // Redirect to appropriate login page only if not already on login page
                 if (!window.location.pathname.includes('/login')) {
                     window.location.href = '/login';

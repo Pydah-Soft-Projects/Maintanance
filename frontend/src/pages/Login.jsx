@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { LogIn, Loader2, Eye, EyeOff, Users, ClipboardCheck, CircleCheck } from 'lucide-react';
 import { motion as Motion } from 'framer-motion';
 import useAuthStore from '../store/authStore';
@@ -8,18 +8,52 @@ import toast from 'react-hot-toast';
 const Login = ({ isStudent = false }) => {
     const navigate = useNavigate();
     const location = useLocation();
-    const { login, isAuthenticated, userType } = useAuthStore();
+    const [searchParams] = useSearchParams();
+    const { login, loginWithCrmSso, isAuthenticated, userType } = useAuthStore();
     const [formData, setFormData] = useState({
         username: '',
         password: '',
     });
     const [loading, setLoading] = useState(false);
+    const [ssoLoading, setSsoLoading] = useState(() => Boolean(searchParams.get('token')));
     const [showPassword, setShowPassword] = useState(false);
+    const ssoAttemptedRef = useRef(false);
 
     // Use prop or fallback to route check (though prop is preferred now)
     const isStudentLogin = isStudent || location.pathname.startsWith('/student/login');
 
     useEffect(() => {
+        const ssoToken = searchParams.get('token');
+        if (!ssoToken || ssoAttemptedRef.current) return;
+        ssoAttemptedRef.current = true;
+
+        let authorizedPortals = null;
+        const encodedPortals = searchParams.get('pydah_portals');
+        if (encodedPortals) {
+            try {
+                const parsed = JSON.parse(atob(encodedPortals));
+                if (Array.isArray(parsed)) authorizedPortals = parsed;
+            } catch (_) {}
+        }
+
+        const runSso = async () => {
+            setSsoLoading(true);
+            const result = await loginWithCrmSso(ssoToken, authorizedPortals);
+            if (result.success) {
+                toast.success('Signed in via CRM SSO');
+                navigate(result.redirectPath, { replace: true });
+            } else {
+                toast.error(result.message || 'CRM SSO login failed');
+                setSsoLoading(false);
+                navigate('/login', { replace: true });
+            }
+        };
+
+        runSso();
+    }, [searchParams, loginWithCrmSso, navigate]);
+
+    useEffect(() => {
+        if (ssoLoading || searchParams.get('token')) return;
         if (isAuthenticated) {
             const currentUser = useAuthStore.getState().user;
             if (currentUser?.role === 'super_admin') {
@@ -32,7 +66,7 @@ const Login = ({ isStudent = false }) => {
                 navigate('/dashboard');
             }
         }
-    }, [isAuthenticated, navigate, userType]);
+    }, [isAuthenticated, navigate, userType, ssoLoading, searchParams]);
 
     const handleChange = (e) => {
         setFormData({
@@ -62,6 +96,17 @@ const Login = ({ isStudent = false }) => {
             toast.error(result.message);
         }
     };
+
+    if (ssoLoading) {
+        return (
+            <div className="flex min-h-screen items-center justify-center bg-gray-50">
+                <div className="text-center">
+                    <Loader2 className="mx-auto mb-3 h-10 w-10 animate-spin text-primary" />
+                    <p className="text-sm font-medium text-gray-600">Signing in via CRM SSO...</p>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <main className="login-page relative grid min-h-screen grid-cols-1 items-center gap-8 overflow-hidden px-4 py-10 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(380px,460px)] lg:gap-16 lg:px-[8vw]">

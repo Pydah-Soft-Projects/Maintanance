@@ -44,6 +44,16 @@
         loader.dataset.themeServer = themeServer;
         loader.dataset.pollInterval = isLocalHost ? '10' : '30';
         document.head.appendChild(loader);
+
+        const crmApiBase = isLocalHost ? 'http://localhost:8000' : 'https://crm.pydah.edu.in';
+        const crmLanding = isLocalHost ? 'http://localhost:5173' : 'https://crm.pydah.edu.in';
+        const switcher = document.createElement('script');
+        switcher.src = `${crmApiBase}/portal-switcher.js`;
+        switcher.dataset.currentPortal = 'maintenance-portal';
+        switcher.dataset.apiBaseUrl = crmApiBase;
+        switcher.dataset.landingUrl = crmLanding;
+        switcher.defer = true;
+        document.head.appendChild(switcher);
       })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />

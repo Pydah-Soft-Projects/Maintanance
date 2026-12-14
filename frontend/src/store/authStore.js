@@ -21,7 +21,7 @@ export const resolveUserType = (user) => {
     return 'admin';
 };
 
-const resolveDefaultRoute = (user, userType = null) => {
+export const resolveDefaultRoute = (user, userType = null) => {
     if (!user) return '/login';
 
     if (user.role === 'super_admin') {
@@ -112,6 +112,7 @@ const useAuthStore = create((set) => {
                 localStorage.setItem('token', token);
                 localStorage.setItem('user', JSON.stringify(user));
                 localStorage.setItem('userType', userType);
+                localStorage.setItem('loginMethod', 'direct');
                 localStorage.removeItem('admin');
 
                 set({ user, token, isAuthenticated: true, userType, isLoading: false });
@@ -122,6 +123,50 @@ const useAuthStore = create((set) => {
                 return {
                     success: false,
                     message: errorMessage
+                };
+            }
+        },
+
+        loginWithCrmSso: async (encryptedToken, authorizedPortals = null) => {
+            try {
+                useAuthStore.getState().logout();
+
+                const response = await api.post('/auth/sso-login', { token: encryptedToken });
+                if (!response.data?.success) {
+                    return {
+                        success: false,
+                        message: response.data?.message || 'CRM SSO login failed'
+                    };
+                }
+
+                const { token, user } = response.data;
+                if (!token || !user) {
+                    return {
+                        success: false,
+                        message: 'Invalid SSO response from server'
+                    };
+                }
+
+                const userType = resolveUserType(user);
+                localStorage.setItem('token', token);
+                localStorage.setItem('user', JSON.stringify(user));
+                localStorage.setItem('userType', userType);
+                localStorage.setItem('loginMethod', 'sso');
+                localStorage.removeItem('admin');
+
+                if (Array.isArray(authorizedPortals) && authorizedPortals.length > 0) {
+                    try {
+                        localStorage.setItem('pydah_authorized_portals', JSON.stringify(authorizedPortals));
+                    } catch (_) {}
+                }
+
+                set({ user, token, isAuthenticated: true, userType, isLoading: false });
+                return { success: true, redirectPath: resolveDefaultRoute(user, userType) };
+            } catch (error) {
+                console.error('CRM SSO login error:', error);
+                return {
+                    success: false,
+                    message: error.response?.data?.message || error.message || 'CRM SSO authentication failed'
                 };
             }
         },
@@ -148,6 +193,16 @@ const useAuthStore = create((set) => {
             localStorage.removeItem('user');
             localStorage.removeItem('userType');
             localStorage.removeItem('admin');
+            localStorage.removeItem('loginMethod');
+            localStorage.removeItem('pydah_authorized_portals');
+
+            try {
+                window.PydahPortalSwitcher?.setSession?.({ token: null, user: null });
+                const switcherEl = document.querySelector('pydah-portal-switcher');
+                if (switcherEl) {
+                    switcherEl.style.display = 'none';
+                }
+            } catch (_) {}
 
             try {
                 const keysToRemove = [];

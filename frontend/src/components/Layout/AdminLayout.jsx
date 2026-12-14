@@ -11,6 +11,7 @@ import {
     ChevronRight
 } from 'lucide-react';
 import useAuthStore from '../../store/authStore';
+import { getCrmUrl } from '../../utils/crmUrl';
 import toast from 'react-hot-toast';
 import '../../styles/admin-pages.css';
 
@@ -23,9 +24,14 @@ const AdminLayout = () => {
     const { user, logout, hasPermission } = useAuthStore();
 
     const handleLogout = () => {
+        const isSso = localStorage.getItem('loginMethod') === 'sso';
         logout();
         toast.success('Logged out successfully');
-        navigate('/login');
+        if (isSso) {
+            window.location.href = getCrmUrl();
+        } else {
+            navigate('/login');
+        }
     };
 
     const isSuperAdminOrAdmin = user?.role === 'super_admin';

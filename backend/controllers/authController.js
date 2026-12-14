@@ -78,6 +78,7 @@ const buildTokenPayload = (user) => ({
     email: user.email,
     ticketAccess: user.ticketAccess,
     ...(user.hrmsId ? { hrmsId: user.hrmsId, is_hrms_user: true } : {}),
+    ...(user.is_crm_superadmin ? { is_crm_superadmin: true } : {}),
     ...(user.admission_number ? { admissionNumber: user.admission_number } : {})
 });
 
@@ -91,6 +92,25 @@ exports.verifyToken = async (req, res) => {
     try {
         const authUser = req.user;
         if (!authUser) return res.status(401).json({ success: false, message: 'Invalid token' });
+
+        if (!authUser.id && (authUser.role === 'super_admin' || authUser.is_crm_superadmin)) {
+            return res.json({
+                success: true,
+                user: await attachTicketAccess({
+                    id: null,
+                    name: authUser.name || 'Super Admin',
+                    username: authUser.username || 'superadmin',
+                    email: authUser.email || null,
+                    phone: authUser.phone || null,
+                    role: 'super_admin',
+                    permissions: SUPER_ADMIN_PERMISSIONS,
+                    isActive: 1,
+                    is_crm_superadmin: true,
+                    ...(authUser.hrmsId ? { hrmsId: authUser.hrmsId, is_hrms_user: true } : {})
+                })
+            });
+        }
+
         if (!authUser.id) {
             return res.status(403).json({ success: false, message: 'Account is not registered on this site' });
         }
@@ -105,6 +125,147 @@ exports.verifyToken = async (req, res) => {
     } catch (error) {
         console.error('Verify token error:', error);
         res.status(500).json({ success: false, message: 'Unable to verify token' });
+    }
+};
+
+exports.refreshToken = async (req, res) => {
+    try {
+        const authHeader = req.headers.authorization;
+        const incomingToken = (authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null) || req.body?.token;
+        if (!incomingToken) {
+            return res.status(401).json({ success: false, message: 'No token provided' });
+        }
+
+        const decoded = jwt.verify(incomingToken, process.env.JWT_SECRET || 'secret_key');
+        if (!decoded.id && (decoded.role === 'super_admin' || decoded.is_crm_superadmin)) {
+            return issueAuthResponse(res, {
+                id: null,
+                name: decoded.name || 'Super Admin',
+                username: decoded.username || 'superadmin',
+                email: decoded.email || null,
+                phone: decoded.phone || null,
+                role: 'super_admin',
+                permissions: SUPER_ADMIN_PERMISSIONS,
+                isActive: 1,
+                is_crm_superadmin: true,
+                ...(decoded.hrmsId ? { hrmsId: decoded.hrmsId, is_hrms_user: true } : {})
+            });
+        }
+
+        if (!decoded.id) {
+            return res.status(403).json({ success: false, message: 'Account is not registered on this site' });
+        }
+
+        const [rows] = await masterPool.query('SELECT * FROM users WHERE id = ? LIMIT 1', [decoded.id]);
+        if (!rows.length) return res.status(404).json({ success: false, message: 'User not found' });
+        if (!rows[0].is_active) return res.status(403).json({ success: false, message: 'Account deactivated' });
+        return issueAuthResponse(res, buildUserResponse(rows[0]));
+    } catch (error) {
+        console.error('Refresh token error:', error.message);
+        return res.status(401).json({ success: false, message: 'Invalid or expired token' });
+    }
+};
+
+const findMaintenanceUserForCrm = async (crmData) => {
+    const conditions = [];
+    const params = [];
+
+    if (crmData.userId && /^\d+$/.test(String(crmData.userId))) {
+        conditions.push('id = ?');
+        params.push(Number(crmData.userId));
+    }
+
+    const hrmsId = crmData.hrmsId || (/^[0-9a-fA-F]{24}$/.test(String(crmData.userId || '')) ? String(crmData.userId) : null);
+    if (hrmsId) {
+        conditions.push('hrms_id = ?');
+        params.push(hrmsId);
+    }
+
+    if (crmData.email) {
+        conditions.push('LOWER(email) = ?');
+        params.push(String(crmData.email).trim().toLowerCase());
+    }
+
+    if (crmData.username) {
+        conditions.push('LOWER(username) = ?');
+        params.push(String(crmData.username).trim().toLowerCase());
+    }
+
+    if (crmData.employeeId) {
+        conditions.push('LOWER(username) = ?');
+        params.push(String(crmData.employeeId).trim().toLowerCase());
+    }
+
+    if (crmData.phone) {
+        conditions.push('phone = ?');
+        params.push(String(crmData.phone).trim());
+    }
+
+    if (!conditions.length) return null;
+
+    const [rows] = await masterPool.query(
+        `SELECT * FROM users WHERE (${conditions.join(' OR ')}) AND is_active = 1 LIMIT 1`,
+        params
+    );
+    return rows.length ? rows[0] : null;
+};
+
+exports.ssoLogin = async (req, res) => {
+    try {
+        const encryptedToken = req.body?.token || req.body?.encryptedToken || req.query?.token;
+        if (!encryptedToken) {
+            return res.status(400).json({ success: false, message: 'SSO token is required' });
+        }
+
+        const crmAuthUrl = (process.env.CRM_AUTH_URL || 'https://crm.pydah.edu.in').replace(/\/$/, '');
+        const verifyResponse = await fetch(`${crmAuthUrl}/api/auth/verify-token`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ encryptedToken })
+        });
+
+        const verifyData = await verifyResponse.json().catch(() => null);
+        if (!verifyResponse.ok || !verifyData?.success || !verifyData?.valid || !verifyData?.data) {
+            return res.status(verifyResponse.status || 401).json({
+                success: false,
+                message: verifyData?.message || 'Invalid or expired CRM SSO token'
+            });
+        }
+
+        const crmData = verifyData.data;
+        const localUser = await findMaintenanceUserForCrm(crmData);
+        if (localUser) {
+            return issueAuthResponse(res, buildUserResponse(localUser));
+        }
+
+        const crmRole = String(crmData.role || '').toLowerCase().trim();
+        const isSuperAdmin = crmData.isSuperAdmin === true || crmRole === 'super_admin' || crmRole === 'superadmin';
+        if (isSuperAdmin) {
+            const hrmsId = crmData.hrmsId || (/^[0-9a-fA-F]{24}$/.test(String(crmData.userId || '')) ? String(crmData.userId) : null);
+            return issueAuthResponse(res, {
+                id: null,
+                name: crmData.name || crmData.full_name || 'Super Admin',
+                username: crmData.username || crmData.email || 'superadmin',
+                email: crmData.email || null,
+                phone: crmData.phone || null,
+                role: 'super_admin',
+                permissions: SUPER_ADMIN_PERMISSIONS,
+                isActive: 1,
+                is_crm_superadmin: true,
+                ...(hrmsId ? { hrmsId, is_hrms_user: true } : {})
+            });
+        }
+
+        return res.status(403).json({
+            success: false,
+            message: 'Your account is not registered on this site. Please contact an administrator to grant access.'
+        });
+    } catch (error) {
+        console.error('CRM SSO login error:', error);
+        return res.status(500).json({
+            success: false,
+            message: error.message || 'CRM SSO authentication failed'
+        });
     }
 };
 

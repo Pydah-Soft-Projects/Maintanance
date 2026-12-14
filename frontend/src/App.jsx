@@ -24,6 +24,52 @@ import MyTickets from './pages/student/MyTickets';
 // Store & Components
 import useAuthStore from './store/authStore';
 import LoadingAnimation from './components/LoadingAnimation';
+import { getCrmApiUrl } from './utils/crmUrl';
+
+const PUBLIC_AUTH_ROUTES = new Set(['/', '/login', '/student/login', '/sso-login', '/auth-callback']);
+
+const PortalSwitcherSync = () => {
+  const location = useLocation();
+  const { isAuthenticated, user, token } = useAuthStore();
+
+  useEffect(() => {
+    const path = (location.pathname || '').toLowerCase();
+    const isAuthRoute = PUBLIC_AUTH_ROUTES.has(path);
+    const shouldShow = Boolean(isAuthenticated && user && !isAuthRoute);
+
+    const syncSwitcher = () => {
+      const el = document.querySelector('pydah-portal-switcher');
+      if (!el) return false;
+
+      if (shouldShow) {
+        el.style.display = '';
+        try {
+          window.PydahPortalSwitcher?.init?.({
+            token,
+            user,
+            currentPortal: 'maintenance-portal',
+            apiBaseUrl: getCrmApiUrl()
+          });
+        } catch (_) {}
+      } else {
+        el.style.display = 'none';
+        try {
+          window.PydahPortalSwitcher?.setSession?.({ token: null, user: null });
+        } catch (_) {}
+      }
+      return true;
+    };
+
+    if (!syncSwitcher()) {
+      const timer = setInterval(() => {
+        if (syncSwitcher()) clearInterval(timer);
+      }, 250);
+      return () => clearInterval(timer);
+    }
+  }, [location.pathname, isAuthenticated, user, token]);
+
+  return null;
+};
 
 const ProtectedRoute = ({ children, allowedRoles, requiredPermission }) => {
   const { isAuthenticated, user, userType, hasPermission, isLoading } = useAuthStore();
@@ -130,6 +176,7 @@ const App = () => {
 
   return (
     <>
+      <PortalSwitcherSync />
       <Toaster
         position="top-right"
         toastOptions={{
@@ -145,8 +192,9 @@ const App = () => {
         {/* Auth callback for portal-to-app workspace integration (if needed later) */}
         <Route path="/auth-callback" element={<AuthCallback />} />
 
-        {/* Local Login for direct access */}
+        {/* Local Login for direct access & CRM SSO */}
         <Route path="/login" element={<Login />} />
+        <Route path="/sso-login" element={<Login />} />
 
         {/* Redirect /student/login to main login to keep it unified */}
         <Route path="/student/login" element={<Login isStudent={true} />} />

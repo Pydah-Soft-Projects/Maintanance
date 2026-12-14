@@ -14,6 +14,7 @@ import {
 } from 'react-icons/ri';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import useAuthStore from '../../store/authStore';
+import { getCrmUrl } from '../../utils/crmUrl';
 import toast from 'react-hot-toast';
 import NotificationPrompt from '../NotificationPrompt';
 import TopHeaderBar from '../student/TopHeaderBar';
@@ -36,9 +37,14 @@ const StudentLayout = () => {
     ];
 
     const handleLogout = () => {
+        const isSso = localStorage.getItem('loginMethod') === 'sso';
         logout();
         toast.success('Signed out successfully');
-        navigate('/login');
+        if (isSso) {
+            window.location.href = getCrmUrl();
+        } else {
+            navigate('/login');
+        }
     };
 
     const displayName = user?.name || user?.student_name || user?.username || 'Staff Member';
