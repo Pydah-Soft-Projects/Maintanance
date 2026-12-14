@@ -11,12 +11,14 @@ const applyAuthSession = (token, user) => {
     localStorage.setItem('token', token);
     localStorage.setItem('user', JSON.stringify(user));
     localStorage.setItem('userType', userType);
+    localStorage.setItem('loginMethod', 'sso');
 
     useAuthStore.setState({
         user,
         token,
         isAuthenticated: true,
         userType,
+        loginMethod: 'sso',
         isLoading: false
     });
 

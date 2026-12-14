@@ -30,19 +30,20 @@ const PUBLIC_AUTH_ROUTES = new Set(['/', '/login', '/student/login', '/sso-login
 
 const PortalSwitcherSync = () => {
   const location = useLocation();
-  const { isAuthenticated, user, token } = useAuthStore();
+  const { isAuthenticated, user, token, loginMethod } = useAuthStore();
 
   useEffect(() => {
     const path = (location.pathname || '').toLowerCase();
     const isAuthRoute = PUBLIC_AUTH_ROUTES.has(path);
-    const shouldShow = Boolean(isAuthenticated && user && !isAuthRoute);
+    const isSsoSession = (loginMethod || localStorage.getItem('loginMethod')) === 'sso';
+    const shouldShow = Boolean(isAuthenticated && user && isSsoSession && !isAuthRoute);
 
     const syncSwitcher = () => {
       const el = document.querySelector('pydah-portal-switcher');
       if (!el) return false;
 
       if (shouldShow) {
-        el.style.display = '';
+        el.style.display = 'block';
         try {
           window.PydahPortalSwitcher?.init?.({
             token,
@@ -66,7 +67,7 @@ const PortalSwitcherSync = () => {
       }, 250);
       return () => clearInterval(timer);
     }
-  }, [location.pathname, isAuthenticated, user, token]);
+  }, [location.pathname, isAuthenticated, user, token, loginMethod]);
 
   return null;
 };

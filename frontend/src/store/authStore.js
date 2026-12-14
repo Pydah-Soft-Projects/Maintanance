@@ -58,6 +58,7 @@ const useAuthStore = create((set) => {
     // Initialize from localStorage
     const storedUser = localStorage.getItem('user');
     const storedToken = localStorage.getItem('token');
+    const storedLoginMethod = localStorage.getItem('loginMethod');
     const parsedUser = storedUser ? JSON.parse(storedUser) : null;
     const resolvedUserType = parsedUser ? resolveUserType(parsedUser) : (localStorage.getItem('userType') || null);
     if (parsedUser && resolvedUserType) {
@@ -69,6 +70,7 @@ const useAuthStore = create((set) => {
         token: storedToken || null,
         isAuthenticated: !!storedToken,
         userType: resolvedUserType,
+        loginMethod: storedLoginMethod || null,
         isLoading: !!storedToken,
 
         hasPermission: (module, action = 'read') => {
@@ -115,7 +117,7 @@ const useAuthStore = create((set) => {
                 localStorage.setItem('loginMethod', 'direct');
                 localStorage.removeItem('admin');
 
-                set({ user, token, isAuthenticated: true, userType, isLoading: false });
+                set({ user, token, isAuthenticated: true, userType, loginMethod: 'direct', isLoading: false });
                 return { success: true, redirectPath: resolveDefaultRoute(user, userType) };
             } catch (error) {
                 console.error('Login error:', error);
@@ -160,7 +162,7 @@ const useAuthStore = create((set) => {
                     } catch (_) {}
                 }
 
-                set({ user, token, isAuthenticated: true, userType, isLoading: false });
+                set({ user, token, isAuthenticated: true, userType, loginMethod: 'sso', isLoading: false });
                 return { success: true, redirectPath: resolveDefaultRoute(user, userType) };
             } catch (error) {
                 console.error('CRM SSO login error:', error);
@@ -217,7 +219,7 @@ const useAuthStore = create((set) => {
                 console.warn('Error during localStorage cleanup:', error);
             }
 
-            set({ user: null, token: null, isAuthenticated: false, userType: null, isLoading: false });
+            set({ user: null, token: null, isAuthenticated: false, userType: null, loginMethod: null, isLoading: false });
         },
 
         verifyToken: async () => {
@@ -229,12 +231,12 @@ const useAuthStore = create((set) => {
                     localStorage.removeItem('admin');
                     const type = resolveUserType(user);
 
-                    set({ user, isAuthenticated: true, userType: type, isLoading: false });
+                    set({ user, isAuthenticated: true, userType: type, loginMethod: localStorage.getItem('loginMethod') || null, isLoading: false });
                     return true;
                 }
                 throw new Error('Invalid response');
             } catch {
-                set({ user: null, token: null, isAuthenticated: false, userType: null, isLoading: false });
+                set({ user: null, token: null, isAuthenticated: false, userType: null, loginMethod: null, isLoading: false });
                 localStorage.removeItem('token');
                 localStorage.removeItem('user');
                 localStorage.removeItem('userType');
