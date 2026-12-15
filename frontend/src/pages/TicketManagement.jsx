@@ -14,6 +14,7 @@ import api from '../config/api';
 import toast from 'react-hot-toast';
 import { TicketManagementSkeleton } from '../components/SkeletonLoader';
 import { getFeedbackSatisfaction } from '../utils/ticketFeedback';
+import { formatDate, formatDateTime } from '../utils/dateFormat';
 
 const STATUS_COLORS = {
     pending: 'bg-yellow-100 text-yellow-800 border-yellow-200',
@@ -364,7 +365,7 @@ const TicketManagement = () => {
                                         <div className="text-sm text-gray-900">{ticket.assigned_users || 'Unassigned'}</div>
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                        {new Date(ticket.created_at).toLocaleDateString()}
+                                        {formatDate(ticket.created_at)}
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                                         <div className="flex items-center gap-2">
@@ -593,7 +594,7 @@ const TicketDetailsModal = ({ ticket, onClose, onAssign, onStatusUpdate, onAddCo
                                                         <p className="font-medium text-gray-900">{assignment.assigned_to_name}</p>
                                                         <p className="text-xs text-blue-600 font-medium">Manager</p>
                                                     </div>
-                                                    <p className="text-xs text-gray-500">{new Date(assignment.assigned_at).toLocaleDateString()}</p>
+                                                    <p className="text-xs text-gray-500">{formatDate(assignment.assigned_at)}</p>
                                                 </div>
                                             ))
                                         ) : (
@@ -613,7 +614,7 @@ const TicketDetailsModal = ({ ticket, onClose, onAssign, onStatusUpdate, onAddCo
                                                         <p className="font-medium text-gray-900">{assignment.assigned_to_name}</p>
                                                         <p className="text-xs text-gray-600 font-medium">Worker</p>
                                                     </div>
-                                                    <p className="text-xs text-gray-500">{new Date(assignment.assigned_at).toLocaleDateString()}</p>
+                                                    <p className="text-xs text-gray-500">{formatDate(assignment.assigned_at)}</p>
                                                 </div>
                                             ))
                                         ) : (
@@ -636,7 +637,7 @@ const TicketDetailsModal = ({ ticket, onClose, onAssign, onStatusUpdate, onAddCo
                                     <div key={comment.id} className={`p-3 rounded-lg ${comment.is_internal ? 'bg-yellow-50 border border-yellow-200' : 'bg-gray-50'}`}>
                                         <div className="flex items-center justify-between mb-2">
                                             <p className="font-medium text-gray-900">{comment.user_name}</p>
-                                            <p className="text-xs text-gray-500">{new Date(comment.created_at).toLocaleString()}</p>
+                                            <p className="text-xs text-gray-500">{formatDateTime(comment.created_at)}</p>
                                         </div>
                                         <p className="text-gray-700">{comment.comment_text}</p>
                                         {comment.is_internal && (

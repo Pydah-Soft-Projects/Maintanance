@@ -21,6 +21,7 @@ import useAuthStore from '../../store/authStore';
 import TicketStepper from './TicketStepper';
 import { resolveTicketPhotoUrl } from '../../utils/ticketPhoto';
 import { getFeedbackSatisfaction } from '../../utils/ticketFeedback';
+import { parseDate, formatDate, formatDateTime } from '../../utils/dateFormat';
 import './TicketDetailsModal.css';
 
 const STATUS_COLORS = {
@@ -141,20 +142,6 @@ const TicketDetailsModal = ({
     const showAdmissionNumber = ticket.requester_type !== 'staff' && ticket.admission_number;
 
     const rawStatusHistory = Array.isArray(ticket.status_history) ? ticket.status_history : [];
-    const parseTimestamp = (value) => {
-        if (!value) return null;
-        let normalized = String(value).trim();
-        if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(normalized)) {
-            normalized = normalized.replace(' ', 'T').replace(/\.\d+$/, '');
-        }
-        const parsed = new Date(normalized);
-        return Number.isNaN(parsed.getTime()) ? null : parsed;
-    };
-    const formatDateTime = (value) => {
-        const parsed = parseTimestamp(value);
-        if (!parsed) return null;
-        return parsed.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-    };
 
     const statusHistory = rawStatusHistory
         .map((entry, idx) => {
@@ -173,7 +160,7 @@ const TicketDetailsModal = ({
                 timestamp,
                 actor,
                 isReopen,
-                _timeMs: parseTimestamp(timestamp)?.getTime() || 0
+                _timeMs: parseDate(timestamp)?.getTime() || 0
             };
         })
         .filter((entry) => entry.newStatus || entry.timestamp)
@@ -210,7 +197,7 @@ const TicketDetailsModal = ({
                             <span style={{ width: '4px', height: '4px', borderRadius: '50%', backgroundColor: 'var(--border-strong, #CBD5E1)' }}></span>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', color: 'var(--text-primary, #333333)' }}>
                                 <Clock size={12} />
-                                <span style={{ fontSize: '0.75rem', fontWeight: 600 }}>{new Date(ticket.created_at).toLocaleString()}</span>
+                                <span style={{ fontSize: '0.75rem', fontWeight: 600 }}>{formatDateTime(ticket.created_at, '—')}</span>
                             </div>
                         </div>
                     </div>
@@ -668,7 +655,7 @@ const TicketDetailsModal = ({
                                                                     {assignment.assigned_to_role}
                                                                 </p>
                                                                 <span style={{ fontSize: '0.625rem', color: 'var(--text-primary, #333333)' }}>
-                                                                    {new Date(assignment.assigned_at).toLocaleDateString()}
+                                                                    {formatDate(assignment.assigned_at)}
                                                                 </span>
                                                             </div>
                                                             {assignment.assigned_to_phone && (
@@ -712,7 +699,7 @@ const TicketDetailsModal = ({
                                                                             : 'Worker'}
                                                                 </p>
                                                                 <span style={{ fontSize: '0.625rem', color: 'var(--text-primary, #333333)' }}>
-                                                                    {new Date(assignment.assigned_at).toLocaleDateString()}
+                                                                    {formatDate(assignment.assigned_at)}
                                                                 </span>
                                                             </div>
                                                             {assignment.assigned_to_phone && (
@@ -990,7 +977,7 @@ const TicketDetailsModal = ({
                                                     <div className="ticket-discussion-meta">
                                                         <span className="ticket-discussion-author">{comment.user_name}</span>
                                                         <span className="ticket-discussion-time">
-                                                            {formatDateTime(comment.created_at) || new Date(comment.created_at).toLocaleString()}
+                                                            {formatDateTime(comment.created_at, '—')}
                                                         </span>
                                                     </div>
                                                     <p className="ticket-discussion-text">{comment.comment_text}</p>

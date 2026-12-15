@@ -30,7 +30,8 @@ const authMiddleware = (req, res, next) => {
         if (decoded.admissionNumber && !decoded.admission_number) {
             decoded.admission_number = decoded.admissionNumber;
         }
-        if (!decoded.id && decoded.hrmsId && !decoded.is_hrms_session) {
+        if (!decoded.id && decoded.hrmsId && !decoded.is_hrms_session &&
+            decoded.role !== 'super_admin' && !decoded.is_crm_superadmin) {
             decoded.is_hrms_session = true;
         }
 
