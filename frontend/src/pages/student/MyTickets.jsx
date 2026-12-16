@@ -34,6 +34,7 @@ import api from '../../config/api';
 import toast from 'react-hot-toast';
 import { resolveTicketPhotoUrl } from '../../utils/ticketPhoto';
 import { getFeedbackSatisfaction } from '../../utils/ticketFeedback';
+import { formatDate, formatDateTime } from '../../utils/dateFormat';
 
 const STATUS_CONFIG = {
     pending: {
@@ -492,7 +493,7 @@ const MyTickets = () => {
                                                     </span>
                                                 </td>
                                                 <td className="py-3 px-4 text-slate-400 text-xs whitespace-nowrap">
-                                                    {new Date(t.created_at).toLocaleDateString()}
+                                                    {formatDate(t.created_at)}
                                                 </td>
                                                 <td className="py-3 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                                                     <div className="flex items-center justify-end gap-1.5">
@@ -599,11 +600,7 @@ const MyTickets = () => {
                                             </span>
 
                                             <span className="text-[11px] text-slate-400 font-medium whitespace-nowrap">
-                                                {new Date(t.created_at).toLocaleDateString('en-US', {
-                                                    month: 'short',
-                                                    day: 'numeric',
-                                                    year: 'numeric'
-                                                })}
+                                                {formatDate(t.created_at)}
                                             </span>
                                         </div>
 
@@ -844,7 +841,7 @@ const TicketDetailsModal = ({ ticket, onClose, onFeedback }) => {
                             </span>
                         </div>
                         <p className="text-xs text-slate-500 mt-0.5">
-                            Created on {new Date(ticket.created_at).toLocaleString()}
+                            Created on {formatDateTime(ticket.created_at)}
                         </p>
                     </div>
                     <button

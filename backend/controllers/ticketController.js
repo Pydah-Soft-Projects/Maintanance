@@ -41,11 +41,18 @@ const parseJson = (value, fallback = []) => {
         return fallback;
     }
 };
-const isRequester = (user) => user?.role === 'student' || user?.ticketAccess === 'request' ||
-    (user?.is_hrms_session && !user?.id);
+const isRequester = (user) => {
+    if (!user || user.role === 'super_admin' || user.is_crm_superadmin) return false;
+    return user.role === 'student' || user.ticketAccess === 'request' ||
+        (user.is_hrms_session && !user.id);
+};
+const toPositiveInt = (value) => {
+    const parsed = Number(value);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+};
 const hasActiveAssignment = (row, userId) => parseJson(row.assignments)
     .some((assignment) => assignment.is_active !== false &&
-        Number(assignment.assigned_to) === Number(userId));
+        toPositiveInt(assignment.assigned_to) === toPositiveInt(userId));
 
 const createTicketNumber = () =>
     `TKT-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 1000).toString().padStart(3, '0')}`;
@@ -63,16 +70,20 @@ const requesterPredicate = (user) => {
 const enrichComplaints = async (rows, viewer = null) => {
     if (!rows.length) return [];
     const userIds = new Set();
+    const addUserId = (value) => {
+        const id = toPositiveInt(value);
+        if (id) userIds.add(id);
+    };
     rows.forEach((row) => {
         parseJson(row.assignments).forEach((assignment) => {
-            if (assignment.assigned_to) userIds.add(Number(assignment.assigned_to));
-            if (assignment.assigned_by) userIds.add(Number(assignment.assigned_by));
+            addUserId(assignment.assigned_to);
+            addUserId(assignment.assigned_by);
         });
         parseJson(row.comments).forEach((comment) => {
-            if (comment.user_id) userIds.add(Number(comment.user_id));
+            addUserId(comment.user_id);
         });
         parseJson(row.status_history).forEach((entry) => {
-            if (entry.changed_by) userIds.add(Number(entry.changed_by));
+            addUserId(entry.changed_by);
         });
     });
 
@@ -84,8 +95,13 @@ const enrichComplaints = async (rows, viewer = null) => {
         );
         users.forEach((user) => usersById.set(Number(user.id), user));
     }
+    const getUser = (value) => {
+        const id = toPositiveInt(value);
+        return id ? usersById.get(id) : undefined;
+    };
 
     const complaintIds = rows.map((row) => Number(row.id));
+    const viewerId = toPositiveInt(viewer?.id);
     const [approvalRows] = await masterPool.query(
         `SELECT i.complaint_id, i.state, i.current_stage_order,
                 s.stage_name AS current_stage_name,
@@ -103,7 +119,7 @@ const enrichComplaints = async (rows, viewer = null) => {
            ON s.instance_id = i.id AND s.stage_order = i.current_stage_order
          LEFT JOIN approval_service_groups g ON g.id = s.group_id
          WHERE i.complaint_id IN (?)`,
-        [viewer?.id || null, complaintIds]
+        [viewerId, complaintIds]
     );
     const approvalsByComplaint = new Map(approvalRows.map((approval) => [
         Number(approval.complaint_id),
@@ -118,30 +134,40 @@ const enrichComplaints = async (rows, viewer = null) => {
     ]));
 
     return rows.map((row) => {
-        const assignments = parseJson(row.assignments).map((assignment) => ({
-            ...assignment,
-            assigned_to_name: usersById.get(Number(assignment.assigned_to))?.name ||
-                assignment.assigned_to_name || assignment.name || null,
-            assigned_to_username: usersById.get(Number(assignment.assigned_to))?.username || null,
-            assigned_to_email: usersById.get(Number(assignment.assigned_to))?.email || null,
-            assigned_to_phone: usersById.get(Number(assignment.assigned_to))?.phone ||
-                assignment.assigned_to_phone || assignment.phone || null,
-            assigned_to_identifier: usersById.get(Number(assignment.assigned_to))?.username ||
-                assignment.assigned_to_identifier || assignment.employee_no || null,
-            assigned_to_role: usersById.get(Number(assignment.assigned_to))?.role ||
-                assignment.assigned_to_role || (assignment.assignment_type ? 'worker' : null),
-            assigned_by_name: usersById.get(Number(assignment.assigned_by))?.name || null
-        })).filter((assignment) => assignment.is_active !== false);
-        const comments = parseJson(row.comments).map((comment) => ({
-            ...comment,
-            user_name: usersById.get(Number(comment.user_id))?.name || comment.user_name || null,
-            user_identifier: usersById.get(Number(comment.user_id))?.username || comment.user_identifier || null
-        }));
-        const statusHistory = parseJson(row.status_history).map((entry) => ({
-            ...entry,
-            changed_by_name: usersById.get(Number(entry.changed_by))?.name || null,
-            changed_by_username: usersById.get(Number(entry.changed_by))?.username || null
-        }));
+        const assignments = parseJson(row.assignments).map((assignment) => {
+            const assignee = getUser(assignment.assigned_to);
+            const assigner = getUser(assignment.assigned_by);
+            return {
+                ...assignment,
+                assigned_to_name: assignee?.name ||
+                    assignment.assigned_to_name || assignment.name || null,
+                assigned_to_username: assignee?.username || null,
+                assigned_to_email: assignee?.email || null,
+                assigned_to_phone: assignee?.phone ||
+                    assignment.assigned_to_phone || assignment.phone || null,
+                assigned_to_identifier: assignee?.username ||
+                    assignment.assigned_to_identifier || assignment.employee_no || null,
+                assigned_to_role: assignee?.role ||
+                    assignment.assigned_to_role || (assignment.assignment_type ? 'worker' : null),
+                assigned_by_name: assigner?.name || null
+            };
+        }).filter((assignment) => assignment.is_active !== false);
+        const comments = parseJson(row.comments).map((comment) => {
+            const commentUser = getUser(comment.user_id);
+            return {
+                ...comment,
+                user_name: commentUser?.name || comment.user_name || null,
+                user_identifier: commentUser?.username || comment.user_identifier || null
+            };
+        });
+        const statusHistory = parseJson(row.status_history).map((entry) => {
+            const changer = getUser(entry.changed_by);
+            return {
+                ...entry,
+                changed_by_name: changer?.name || entry.changed_by_name || null,
+                changed_by_username: changer?.username || entry.changed_by_username || null
+            };
+        });
         return {
             ...row,
             ticket_id: row.complaint_number,

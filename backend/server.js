@@ -17,7 +17,7 @@ app.use(express.urlencoded({ extended: true }));
 
 // CORS - Allow Ticket App and Main App (development + production)
 const allowedOrigins = process.env.CORS_ORIGINS
-    ? process.env.CORS_ORIGINS.split(',').map(o => o.trim())
+    ? process.env.CORS_ORIGINS.split(',').map(o => o.trim()).filter(Boolean)
     : [
         'http://localhost:5174',
         'http://localhost:5173',
@@ -27,8 +27,20 @@ const allowedOrigins = process.env.CORS_ORIGINS
         'https://student-data-management-app.vercel.app'
     ];
 
+const isLocalDevOrigin = (origin) =>
+    /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(origin);
+
 app.use(cors({
-    origin: allowedOrigins,
+    origin: (origin, callback) => {
+        if (!origin || allowedOrigins.includes(origin)) {
+            return callback(null, true);
+        }
+        // Allow Vite fallback/loopback ports in local development
+        if (process.env.NODE_ENV !== 'production' && isLocalDevOrigin(origin)) {
+            return callback(null, true);
+        }
+        return callback(null, false);
+    },
     credentials: true
 }));
 

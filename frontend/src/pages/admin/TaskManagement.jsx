@@ -35,6 +35,7 @@ import toast from 'react-hot-toast';
 import TicketDetailsModal from '../../components/admin/TicketDetailsModal';
 import { TaskManagementSkeleton } from '../../components/SkeletonLoader';
 import useAuthStore from '../../store/authStore';
+import { formatDate } from '../../utils/dateFormat';
 import '../../styles/admin-pages.css';
 
 const STATUS_COLORS = {
@@ -657,7 +658,7 @@ const TaskManagement = () => {
                                     >
                                         <td>
                                             <span className="text-sm font-bold text-gray-900" style={{ fontVariantNumeric: 'tabular-nums' }}>{ticket.ticket_number}</span>
-                                            <div className="text-xs text-gray-500 mt-0.5">{new Date(ticket.created_at).toLocaleDateString()}</div>
+                                            <div className="text-xs text-gray-500 mt-0.5">{formatDate(ticket.created_at)}</div>
                                         </td>
                                         <td>
                                             <div className="text-sm font-medium text-gray-900">{getRequesterLabel(ticket)}</div>
@@ -776,7 +777,7 @@ const TaskManagement = () => {
                                     <div className="complaint-mobile-top">
                                         <div className="complaint-mobile-ref-wrap">
                                             <span className="complaint-mobile-ref">{ticket.ticket_number}</span>
-                                            <span className="complaint-mobile-date">{new Date(ticket.created_at).toLocaleDateString()}</span>
+                                            <span className="complaint-mobile-date">{formatDate(ticket.created_at)}</span>
                                         </div>
                                         <span className={`status-badge ${STATUS_COLORS[ticket.status]}`}>
                                             {STATUS_LABELS[ticket.status]}

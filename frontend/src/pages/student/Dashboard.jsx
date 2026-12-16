@@ -12,6 +12,7 @@ import {
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../../config/api';
 import { StudentDashboardSkeleton } from '../../components/SkeletonLoader';
+import { formatDate } from '../../utils/dateFormat';
 import '../../styles/student-pages.css';
 
 const Dashboard = () => {
@@ -103,7 +104,7 @@ const Dashboard = () => {
                                                 {ticket.title}
                                             </h4>
                                             <p className="text-xs text-slate-400 mt-0.5">
-                                                #{ticket.ticket_number} • {new Date(ticket.created_at).toLocaleDateString()}
+                                                #{ticket.ticket_number} • {formatDate(ticket.created_at)}
                                             </p>
                                         </div>
                                     </div>

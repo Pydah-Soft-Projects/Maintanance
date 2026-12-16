@@ -12,7 +12,7 @@ import {
     ListFilter
 } from 'lucide-react';
 import api from '../../config/api';
-import { format } from 'date-fns';
+import { formatDateTime } from '../../utils/dateFormat';
 
 const EmployeeHistoryModal = ({ isOpen, onClose, employee }) => {
     const [loading, setLoading] = useState(true);
@@ -278,7 +278,7 @@ const EmployeeHistoryModal = ({ isOpen, onClose, employee }) => {
                                                         {/* Footer: Date */}
                                                         <div className="pt-3 mt-auto border-t border-gray-200 flex items-center text-xs text-gray-400 font-medium">
                                                             <Calendar size={12} className="mr-1.5" />
-                                                            {format(new Date(ticket.assigned_at), 'MMM d, yyyy • h:mm a')}
+                                                            {formatDateTime(ticket.assigned_at)}
                                                         </div>
                                                     </div>
                                                 </div>
